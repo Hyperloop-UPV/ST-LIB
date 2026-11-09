@@ -29,9 +29,9 @@ struct UARTConfigTypes {
     };
 
     enum class WordLength : uint8_t  {
-        SIZE_7BIT = 2,
-        SIZE_8BIT = 0,
-        SIZE_9BIT = 1
+        SIZE_7BIT,
+        SIZE_8BIT,
+        SIZE_9BIT
     };
 
     enum class StopBits : uint8_t  { STOP_1, STOP_2 };
@@ -40,10 +40,7 @@ struct UARTConfigTypes {
 
     enum class Mode : uint8_t  { TX, RX, TX_RX };
 
-    enum class Oversampling : uint8_t  { 
-        OVERSAMPLING_8,
-        OVERSAMPLING_16
-    };
+    enum class Oversampling : uint8_t  { BITS_8, BITS_16 };
 
     struct UARTConfig
     {
@@ -52,33 +49,67 @@ struct UARTConfigTypes {
         StopBits stop_bits = StopBits::STOP_1;
         Parity parity = Parity::NONE;
         Mode mode = Mode::TX_RX;
+        Oversampling oversampling = Oversampling::BITS_16;
 
         constexpr UARTConfig() = default;
 
+        constexpr UARTConfig(
+            BaudRate baud,
+            WordLength wl = WordLength::SIZE_8BIT,
+            StopBits sb = StopBits::STOP_1,
+            Parity p = Parity::NONE,
+            Mode m = Mode::TX_RX,
+            Oversampling ov = Oversampling::BITS_16
+        ) : baud_rate(baud), word_length(wl), stop_bits(sb), parity(p), mode(m), oversampling(ov) {}
+        
         constexpr void validate() const {
             
         }
 
-    };
+    }; 
     
-    static constexpr uint32_t translate_baud_rate(BaudRate baud) {
-        return 0;
+    // Translation from strong typed enums to HAL defines
+    static constexpr uint32_t translate_baud_rate(BaudRate br) {
+        return static_cast<uint32_t>(br);
     }
 
-    static constexpr uint32_t translate_word_length(WordLength length) {
-        return 0;
+    static constexpr uint32_t translate_word_length(WordLength wl) {
+        switch (wl) {
+            case WordLength::SIZE_7BIT: return UART_WORDLENGTH_7B;
+            case WordLength::SIZE_8BIT: return UART_WORDLENGTH_8B;
+            case WordLength::SIZE_9BIT: return UART_WORDLENGTH_9B;
+        }
+        return UART_WORDLENGTH_8B;
     }
 
-    static constexpr uint32_t translate_stop_bits(StopBits stop) {
-        return 0;
+    static constexpr uint32_t translate_stop_bits(StopBits sb) {
+        return (sb == StopBits::STOP_1)? UART_STOPBITS_1 : UART_STOPBITS_2;
     }
 
-    static constexpr uint32_t translate_parity(Parity parity) {
-        return 0;
+    static constexpr uint32_t translate_parity(Parity p) {
+        switch (p) {
+            case Parity::NONE: return UART_PARITY_NONE;
+            case Parity::EVEN: return UART_PARITY_EVEN;
+            case Parity::ODD:  return UART_PARITY_ODD;
+        }
+        return UART_PARITY_NONE;
     }
 
-    static constexpr uint32_t translate_mode(Mode mode) {
-        return 0;
+    static constexpr uint32_t translate_mode(Mode m) {
+        switch (m) {
+            case Mode::RX: return UART_MODE_RX;
+            case Mode::TX: return UART_MODE_TX;
+            case Mode::TX_RX: return UART_MODE_TX_RX;
+        }
+        return UART_MODE_TX_RX;
+    }
+
+    static constexpr uint32_t translate_oversampling(Oversampling ov) {
+        switch (ov) {
+            case Oversampling::BITS_8: return UART_OVERSAMPLING_8;
+            case Oversampling::BITS_16: return UART_OVERSAMPLING_16;
+        }
+        return UART_OVERSAMPLING_16;
     }
     
 };
