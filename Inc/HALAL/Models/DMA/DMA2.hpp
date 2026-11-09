@@ -35,6 +35,16 @@ struct DMADomain {
         spi4,
         spi5,
         spi6,
+        usart1,
+        usart2,
+        usart3,
+        usart6,
+        usart10,
+        uart4,
+        uart5,
+        uart7,
+        uart8,
+        uart9,
         fmac,
         dfsdm_filter0,
         dfsdm_filter1,
@@ -279,6 +289,48 @@ struct DMADomain {
             return DMA_REQUEST_SPI5_RX;
         if (instance == Peripheral::spi5 && i == 1)
             return DMA_REQUEST_SPI5_TX;
+
+        if (instance == Peripheral::usart1 && i == 0)
+            return DMA_REQUEST_USART1_RX;
+        if (instance == Peripheral::usart1 && i == 1)
+            return DMA_REQUEST_USART1_TX;
+        if (instance == Peripheral::usart2 && i == 0)
+            return DMA_REQUEST_USART2_RX;
+        if (instance == Peripheral::usart2 && i == 1)
+            return DMA_REQUEST_USART2_TX;
+        if (instance == Peripheral::usart3 && i == 0)
+            return DMA_REQUEST_USART3_RX;
+        if (instance == Peripheral::usart3 && i == 1)
+            return DMA_REQUEST_USART3_TX;
+        if (instance == Peripheral::usart6 && i == 0)
+            return DMA_REQUEST_USART6_RX;
+        if (instance == Peripheral::usart6 && i == 1)
+            return DMA_REQUEST_USART6_TX;
+        if (instance == Peripheral::usart10 && i == 0)
+            return DMA_REQUEST_USART10_RX;
+        if (instance == Peripheral::usart10 && i == 1)
+            return DMA_REQUEST_USART10_TX;
+
+        if (instance == Peripheral::uart4 && i == 0)
+            return DMA_REQUEST_UART4_RX;
+        if (instance == Peripheral::uart4 && i == 4)
+            return DMA_REQUEST_UART4_TX;
+        if (instance == Peripheral::uart5 && i == 0)
+            return DMA_REQUEST_UART5_RX;
+        if (instance == Peripheral::uart5 && i == 1)
+            return DMA_REQUEST_UART5_TX;
+        if (instance == Peripheral::uart7 && i == 0)
+            return DMA_REQUEST_UART7_RX;
+        if (instance == Peripheral::uart7 && i == 1)
+            return DMA_REQUEST_UART7_TX;
+        if (instance == Peripheral::uart8 && i == 0)
+            return DMA_REQUEST_UART8_RX;
+        if (instance == Peripheral::uart8 && i == 1)
+            return DMA_REQUEST_UART8_TX;
+        if (instance == Peripheral::uart9 && i == 0)
+            return DMA_REQUEST_UART9_RX;
+        if (instance == Peripheral::uart9 && i == 1)
+            return DMA_REQUEST_UART9_TX;
 
         if (instance == Peripheral::fmac && i == 0)
             return DMA_REQUEST_MEM2MEM;
