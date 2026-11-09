@@ -21,8 +21,18 @@ extern void compile_error(const char* msg);
 
 struct UARTDomain {
 
+    // Translation to start of the control registers
     enum class UARTPeripheral : uintptr_t {
-
+        usart1 = USART1_BASE;
+        usart2 = USART2_BASE;
+        usart3 = USART3_BASE;
+        usart6 = USART6_BASE;
+        usart10 = USART10_BASE;
+        uart4 = UART4_BASE;
+        uart5 = UART5_BASE;
+        uart7 = UART7_BASE;
+        uart8 = UART8_BASE;
+        uart9 = UART9_BASE;
     };
 
     static consteval GPIODomain::AlternateFunction
