@@ -10,8 +10,11 @@
 
 #include "C++Utilities/CppImports.hpp"
 #include "ErrorHandler/ErrorHandler.hpp"
+#include "hal_wrapper.h"
 
 namespace ST_LIB {
+
+extern void compile_error(const char* msg);
 
 struct UARTConfigTypes {
 
@@ -63,7 +66,11 @@ struct UARTConfigTypes {
         ) : baud_rate(baud), word_length(wl), stop_bits(sb), parity(p), mode(m), oversampling(ov) {}
         
         constexpr void validate() const {
-            
+            uint32_t br = static_cast<uint32_t>(baud_rate);
+            uint32_t max_baud_rate = 17000000;
+            if (br == 0 || br > max_baud_rate) {
+                compile_error("UART BaudRate must be between 1 and 17.000.000");
+            }
         }
 
     }; 
