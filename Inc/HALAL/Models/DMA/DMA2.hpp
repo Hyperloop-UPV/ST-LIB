@@ -213,6 +213,28 @@ struct DMADomain {
         );
     }
 
+    static consteval bool is_usart(Peripheral instance) {
+        return is_one_of(
+            instance,
+            Peripheral::usart1,
+            Peripheral::usart2,
+            Peripheral::usart3,
+            Peripheral::usart6,
+            Peripheral::usart10,
+        );
+    }
+
+    static consteval bool is_uart(Peripheral instance) {
+        return is_one_of(
+            instance,
+            Peripheral::uart4,
+            Peripheral::uart5,
+            Peripheral::uart7,
+            Peripheral::uart8,
+            Peripheral::uart9,
+        );
+    }
+
     static consteval bool is_i2c(Peripheral instance) {
         return is_one_of(
             instance,
