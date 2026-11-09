@@ -213,6 +213,7 @@ struct DMADomain {
         );
     }
 
+    // Esto podría ser un template?
     static consteval bool is_usart(Peripheral instance) {
         return is_one_of(
             instance,
@@ -378,12 +379,22 @@ struct DMADomain {
     }
 
     static consteval uint32_t get_Direction(Peripheral instance, uint8_t i) {
-        if ((is_fmac(instance) && i == 0) || instance == Peripheral::none) {
+        // MEMORTY TO MEMORY transmissions
+        if (instance == Peripheral::none || (is_fmac(instance) && i == 0)) {
             return DMA_MEMORY_TO_MEMORY;
-        } else if ((is_i2c(instance) && i == 1) || (is_spi(instance) && i == 1) || (is_fmac(instance) && i == 1)) {
+        }
+
+        // TX Transmissions: MEMORY TO PERIPH
+        if (i == 1 && is_tx_peripheral(instance)) {
             return DMA_MEMORY_TO_PERIPH;
         }
+
+        // RX Transmissions: PERIPH TO MEMORY
         return DMA_PERIPH_TO_MEMORY;
+    }
+
+    static consteval bool is_tx_peripheral(Peripheral p) {
+        return is_i2c(p) || is_spi(p) || is_fmac(p) || is_uart(p) || is_usart(p);
     }
 
     static consteval uint32_t get_PeriphInc(Peripheral instance, uint8_t i) {
