@@ -132,12 +132,20 @@ struct UARTDomain {
         return NO_AF;
     }
 
-    struct Entry {
+    using UARTConfig = UARTConfigTypes::UARTConfig;
 
+    struct Entry {
+        UARTPeripheral peripheral;
+        std::size_t tx_gpio_idx;
+        std::size_t rx_gpio_idx;
+        UARTConfig config;
     };
 
     struct Config {
-
+        UARTPeripheral peripheral;
+        std::size_t tx_gpio_idx;
+        std::size_t rx_gpio_idx;
+        UARTConfig config;
     };
 
     struct Device {
