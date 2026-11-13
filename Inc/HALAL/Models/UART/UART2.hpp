@@ -148,8 +148,62 @@ struct UARTDomain {
         UARTConfig config;
     };
 
-    struct Device {
+    /**
+     * @brief Helper to configure GPIO for UART
+     */
+    static consteval GPIODomain::GPIO make_gpio(const Pin& pin, UARTPeripheral peripheral) {
+        return GPIODomain::GPIO(
+            pin,
+            GPIODomain::OperationMode::ALT_PP,      // TX needs fast transitions
+            GPIODomain::Pull::Up,                   // UART protocol specifies HIGH when there is no transmission 
+            GPIODomain::Speed::VeryHigh,            // Needed for high baudrates to avoid distorted waves
+            get_af(pin, peripheral)
+        );
+    }
 
+    /**
+     * @brief Request object
+     */
+    struct Device {
+        using domain = UARTDomain;
+
+        UARTPeripheral peripheral;
+        UARTConfig config;
+
+        GPIODomain::GPIO tx_gpio;
+        GPIODomain::GPIO rx_gpio;
+
+        /**
+         * @brief Compile time constructor. Checks pins and configs.
+         */
+        consteval Device(
+            UARTPeripheral periph,
+            GPIODomain::Pin tx,
+            GPIODomain::Pin rx,
+            UARTConfig conf = UARTConfig{}
+        )
+            : peripheral{periph},
+              config{conf},
+              tx_gpio(make_gpio(tx, periph)),
+              rx_gpio(make_gpio(rx, periph)) 
+        {
+            config.validate();
+        }
+
+        /**
+         * @brief Writtes GPIOs and UART to Board context.
+         */
+        template <class Ctx> 
+        consteval std::size_t inscribe(Ctx& ctx) const {
+            Entry e;
+            e.peripheral = peripheral;
+            
+            e.tx_gpio_idx = tx_gpio.inscribe(ctx);
+            e.rx_gpio_idx = rx_gpio.inscribe(ctx);
+            e.config = config;
+
+            return ctx.template add<UARTDomain>(e, this);
+        }
     };
 
     struct Instance {
