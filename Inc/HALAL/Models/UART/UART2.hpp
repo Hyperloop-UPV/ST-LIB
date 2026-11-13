@@ -247,7 +247,7 @@ struct UARTDomain {
 
     // Fordward declarations
     template <std::size_t N> struct Init;
-    template <auto& device_request, bool IsMaster> struct SPIWrapper;
+    template <auto& device_request> struct UARTWrapper;
 
     /**
      * @brief Run-time UART object.
@@ -258,7 +258,7 @@ struct UARTDomain {
 
     private:
         UART_HandleTypeDef huart;
-        UART_TypeDef* instance;
+        USART_TypeDef* instance;
 
         volatile uint32_t error_count = 0;
         volatile bool was_aborted = false;
