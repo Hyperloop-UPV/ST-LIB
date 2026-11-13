@@ -206,13 +206,86 @@ struct UARTDomain {
         }
     };
 
+    static constexpr std::size_t max_instances{10};
+
+    /**
+     * @brief Helper to get UART index.
+     */
+    static constexpr std::size_t get_peripheral_index(UARTPeripheral p) {
+        switch (p) {
+        case usart1:  return 0;
+        case usart2:  return 1;
+        case usart3:  return 2;
+        case uart4:   return 3;
+        case uart5:   return 4;
+        case usart6:  return 5;
+        case uart7:   return 6;
+        case uart8:   return 7;
+        case uart9:   return 8;
+        case usart10: return 9;
+        default:      return 0;
+        }
+    }
+
+    /**
+     * @brief Enables RCC APB bus needed by the given uart (RM0468 pag. 427 y 433).
+     */
+    static void enable_uart_clock(UARTPeripheral peripheral) {
+        switch (peripheral) {
+        case usart1:  __HAL_RCC_USART1_CLK_ENABLE();  break;
+        case usart2:  __HAL_RCC_USART2_CLK_ENABLE();  break;
+        case usart3:  __HAL_RCC_USART3_CLK_ENABLE();  break;
+        case uart4:   __HAL_RCC_UART4_CLK_ENABLE();   break;
+        case uart5:   __HAL_RCC_UART5_CLK_ENABLE();   break;
+        case usart6:  __HAL_RCC_USART6_CLK_ENABLE();  break;
+        case uart7:   __HAL_RCC_UART7_CLK_ENABLE();   break;
+        case uart8:   __HAL_RCC_UART8_CLK_ENABLE();   break;
+        case uart9:   __HAL_RCC_UART9_CLK_ENABLE();   break;
+        case usart10: __HAL_RCC_USART10_CLK_ENABLE(); break;
+        }
+    }
+
+    // Fordward declarations
+    template <std::size_t N> struct Init;
+    template <auto& device_request, bool IsMaster> struct SPIWrapper;
+
+    /**
+     * @brief Run-time UART object.
+     */  
     struct Instance {
+        template <std::size_t> friend struct Init;
+        template <auto&> friend struct UARTWrapper;
+
+    private:
+        UART_HandleTypeDef huart;
+        UART_TypeDef* instance;
+
+        volatile uint32_t error_count = 0;
+        volatile bool was_aborted = false;
+
+        bool recover() {
+            HAL_UART_Abort(&huart);
+
+            // Record incidence
+            uint32_t newErrorCount = error_count + 1;
+            error_count = newErrorCount;
+            was_aborted = true;
+
+            // Turn off
+            auto status = HAL_UART_DeInit(&huart);
+            if (status != HAL_OK) return false;
+            
+            // Turn on again
+            status = HAL_UART_Init(&huart);
+            if (status != HAL_OK) return false;
+
+            return true;
+        }
 
     };
 
-    template <std::size_t N> struct Init {
+    static inline Instance* uart_instances[max_instances]{};
 
-    };
 };
 } // namespace ST_LIB
 
