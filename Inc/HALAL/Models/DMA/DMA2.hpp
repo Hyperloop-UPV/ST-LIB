@@ -221,7 +221,7 @@ struct DMADomain {
             Peripheral::usart2,
             Peripheral::usart3,
             Peripheral::usart6,
-            Peripheral::usart10,
+            Peripheral::usart10
         );
     }
 
@@ -232,7 +232,7 @@ struct DMADomain {
             Peripheral::uart5,
             Peripheral::uart7,
             Peripheral::uart8,
-            Peripheral::uart9,
+            Peripheral::uart9
         );
     }
 
