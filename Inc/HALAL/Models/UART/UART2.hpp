@@ -286,6 +286,123 @@ struct UARTDomain {
 
     static inline Instance* uart_instances[max_instances]{};
 
+    /**
+     * @brief Minimal Wrapper
+     */
+    template <auto& device_request>
+    struct UARTWrapper {
+        UARTWrapper(Instance& instance) : uart_instance{instance} {}
+
+        // STRING BLOCKING TRANSMIT 
+        bool send(std::string_view str, uint32_t timeout_ms = 100) {
+            auto status = HAL_UART_Transmit(
+                &uart_instance.huart,
+                reinterpret_cast<const uint8_t*>(str.data()),   // reinterpret_cast because: String --> bytes
+                static_cast<uint16_t>(str.size()),
+                timeout_ms
+            );
+            return status == HAL_OK;
+        }
+
+        // BYTES BLOCKING TRANSMIT
+        template <typename E, size_t S>
+        bool send(span<E, S> data, uint32_t timeout_ms = 100) {
+            auto status = HAL_UART_Transmit(
+                &uart_instance.huart,
+                reinterpret_cast<const uint8_t*>(data.data()),
+                static_cast<uint16_t>(data.size_bytes()),
+                timeout_ms
+            );
+            return status == HAL_OK;
+        }
+
+        // BYTES BLOCKING RECEIVE
+        // TODO: trivially copyable??
+        template <typename E, size_t S>
+        bool receive(span<E, S> data, uint32_t timeout_ms = 100) {
+            auto status = HAL_UART_Receive(
+                &uart_instance.huart,
+                reinterpret_cast<uint8_t*>(data.data()),
+                static_cast<uint16_t>(data.size_bytes()),
+                timeout_ms
+            );
+            return status == HAL_OK;
+        }
+
+    private:
+        Instance& uart_instance;
+    };
+
+    /**
+     * @brief Transforms Entry petition into a validated Config 
+     */
+    template <size_t N>
+    static consteval array<Config, N> build(span<const Entry> entries) {
+        array<Config, N> cfgs{};
+        if (N == 0) return cfgs;
+
+        bool used_peripherals[max_instances] = {false};
+
+        for (std::size_t i = 0; i < N; ++i) {
+            cfgs[i].peripheral = entries[i].peripheral;
+            cfgs[i].tx_gpio_idx = entries[i].tx_gpio_idx;
+            cfgs[i].rx_gpio_idx = entries[i].rx_gpio_idx;
+            cfgs[i].config = entries[i].config;
+
+            std::size_t idx = get_peripheral_index(entries[i].peripheral);
+            if (used_peripherals[idx]) {
+                compile_error("UART peripheral already used");
+            }
+            used_peripherals[idx] = true;
+        }
+
+        return cfgs;
+    }
+
+    /**
+     * @brief Run-time object
+     */
+    template <std::size_t N>
+    struct Init {
+        static inline std::array<Instance, N> instances{};
+
+        static void init(std::span<const Config, N> cfgs) {
+            for (std::size_t i = 0; i < N; ++i) {
+                const auto& e = cfgs[i];
+
+                instances[i].instance = reinterpret_cast<USART_TypeDef*>(e.peripheral);
+                instances[i].error_count = 0;
+                instances[i].was_aborted = false;
+
+                // ENABLE CLOCKS
+                enable_uart_clock(e.peripheral);
+
+                // HAL UART PARAMETERS
+                auto& huart = instances[i].huart;
+                huart.Instance = instances[i].instance;
+                huart.Init.BaudRate = UARTConfigTypes::translate_baud_rate(e.config.baud_rate);
+                huart.Init.WordLength = UARTConfigTypes::translate_word_length(e.config.word_length);
+                huart.Init.StopBits = UARTConfigTypes::translate_stop_bits(e.config.stop_bits);
+                huart.Init.Parity = UARTConfigTypes::translate_parity(e.config.parity);
+                huart.Init.Mode = UARTConfigTypes::translate_mode(e.config.mode);
+                huart.Init.HwFlowCtl = UART_HWCONTROL_NONE; // TODO: HwFlowCtl???
+                huart.Init.OverSampling = UARTConfigTypes::translate_oversampling(e.config.oversampling);
+                huart.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
+                huart.Init.ClockPrescaler = UART_PRESCALER_DIV1; // TODO: ??
+                huart.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT; // TODO: ??
+
+                // INITIALIZE
+                if (HAL_UART_Init(&huart) != HAL_OK) {
+                    PANIC("Unable to init UART peripheral");
+                    return;
+                }
+
+                // 4. Mapear puntero
+                uart_instances[get_peripheral_index(e.peripheral)] = &instances[i];
+            }
+        }
+    };    
+
 };
 } // namespace ST_LIB
 
