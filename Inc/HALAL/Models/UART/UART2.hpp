@@ -262,8 +262,8 @@ struct UARTDomain {
         UART_HandleTypeDef huart;
         USART_TypeDef* instance;
 
-        volatile uint32_t error_count = 0;
-        volatile bool was_aborted = false;
+        volatile uint32_t error_count;
+        volatile bool was_aborted;
 
         bool recover() {
             HAL_UART_Abort(&huart);
@@ -286,7 +286,7 @@ struct UARTDomain {
 
     };
 
-    static inline Instance* uart_instances[max_instances]{};
+    static inline Instance* uart_instances[max_instances];
 
     /**
      * @brief Minimal Wrapper
@@ -294,6 +294,11 @@ struct UARTDomain {
     template <auto& device_request>
     struct UARTWrapper {
         UARTWrapper(Instance& instance) : uart_instance{instance} {}
+
+        // STRING LITERAL / C-STRING BLOCKING TRANSMIT
+        bool send(const char* str, uint32_t timeout_ms = 100) {
+            return send(std::string_view{str}, timeout_ms);
+        }
 
         // STRING BLOCKING TRANSMIT 
         bool send(std::string_view str, uint32_t timeout_ms = 100) {
@@ -366,7 +371,7 @@ struct UARTDomain {
      */
     template <std::size_t N>
     struct Init {
-        static inline std::array<Instance, N> instances{};
+        static inline std::array<Instance, N> instances;
 
         static void init(std::span<const Config, N> cfgs) {
             for (std::size_t i = 0; i < N; ++i) {
