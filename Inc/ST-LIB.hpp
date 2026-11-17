@@ -255,6 +255,7 @@ public:
                 dfsdm_dma_entries
             ),
             .spi_cfgs = SPIDomain::template build<spiN>(ctx.template span<SPIDomain>()),
+            .uart_cfgs = UARTDomain::template build<uartN>(ctx.template span<UARTDomain>()),
             .dout_cfgs =
                 DigitalOutputDomain::template build<doutN>(ctx.template span<DigitalOutputDomain>()
                 ),
