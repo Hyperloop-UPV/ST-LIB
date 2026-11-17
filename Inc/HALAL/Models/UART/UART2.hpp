@@ -16,6 +16,8 @@
 #include "HALAL/Models/DMA/DMA2.hpp"
 #include "HALAL/Models/UART/UARTConfig.hpp"
 
+#include <string_view>
+
 namespace ST_LIB {
 extern void compile_error(const char* msg);
 
@@ -304,7 +306,7 @@ struct UARTDomain {
             return status == HAL_OK;
         }
 
-        // BYTES BLOCKING TRANSMIT
+        // BYTES BLOCKING TRANSMIT. Do not use for strings.
         template <typename E, size_t S>
         bool send(span<E, S> data, uint32_t timeout_ms = 100) {
             auto status = HAL_UART_Transmit(
