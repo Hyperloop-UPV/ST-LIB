@@ -380,16 +380,22 @@ struct UARTDomain {
                 // HAL UART PARAMETERS
                 auto& huart = instances[i].huart;
                 huart.Instance = instances[i].instance;
+
                 huart.Init.BaudRate = UARTConfigTypes::translate_baud_rate(e.config.baud_rate);
                 huart.Init.WordLength = UARTConfigTypes::translate_word_length(e.config.word_length);
                 huart.Init.StopBits = UARTConfigTypes::translate_stop_bits(e.config.stop_bits);
                 huart.Init.Parity = UARTConfigTypes::translate_parity(e.config.parity);
                 huart.Init.Mode = UARTConfigTypes::translate_mode(e.config.mode);
-                huart.Init.HwFlowCtl = UART_HWCONTROL_NONE; // TODO: HwFlowCtl???
                 huart.Init.OverSampling = UARTConfigTypes::translate_oversampling(e.config.oversampling);
+
+                // Hardware flow control (RTS/CTS) not needed
+                huart.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+                // TODO: ?
                 huart.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
-                huart.Init.ClockPrescaler = UART_PRESCALER_DIV1; // TODO: ??
-                huart.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT; // TODO: ??
+                // We use division by 1 in order to achieve all possible baudrates of UARTConfigTypes::BaudRate
+                huart.Init.ClockPrescaler = UART_PRESCALER_DIV1;
+                // This disables all advanced features: auto-baudrate, TX/RX swap/inversion, etc
+                huart.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
 
                 // INITIALIZE
                 if (HAL_UART_Init(&huart) != HAL_OK) {
@@ -397,7 +403,6 @@ struct UARTDomain {
                     return;
                 }
 
-                // 4. Mapear puntero
                 uart_instances[get_peripheral_index(e.peripheral)] = &instances[i];
             }
         }
