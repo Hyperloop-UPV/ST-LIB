@@ -295,25 +295,31 @@ struct UARTDomain {
     struct UARTWrapper {
         UARTWrapper(Instance& instance) : uart_instance{instance} {}
 
-        // STRING LITERAL / C-STRING BLOCKING TRANSMIT
-        bool send(const char* str, uint32_t timeout_ms = 100) {
-            return send(std::string_view{str}, timeout_ms);
-        }
-
-        // STRING BLOCKING TRANSMIT 
+        /**
+         * @brief Sends a text string over UART (excluding the \0 terminator).
+         * 
+         * Accepts string literals, std::string_view, std::string, and const char*.
+         */
         bool send(std::string_view str, uint32_t timeout_ms = 100) {
             auto status = HAL_UART_Transmit(
                 &uart_instance.huart,
-                reinterpret_cast<const uint8_t*>(str.data()),   // reinterpret_cast because: String --> bytes
+                reinterpret_cast<const uint8_t*>(str.data()),
                 static_cast<uint16_t>(str.size()),
                 timeout_ms
             );
             return status == HAL_OK;
         }
 
-        // BYTES BLOCKING TRANSMIT. Do not use for strings.
+        /**
+         * @brief Sends a contiguous buffer of elements over UART.
+         * 
+         * Accepts std:span, std:array, raw buffers...
+         */
         template <typename E, size_t S>
-        bool send(span<E, S> data, uint32_t timeout_ms = 100) {
+            // Type trait to route char arrays to the previous send().
+            // This way we avoid sending the \0 terminator over UART.
+            requires (!std::is_same_v<std::remove_cv_t<E>, char>)
+        bool send(std::span<E, S> data, uint32_t timeout_ms = 100) {
             auto status = HAL_UART_Transmit(
                 &uart_instance.huart,
                 reinterpret_cast<const uint8_t*>(data.data()),
@@ -323,14 +329,56 @@ struct UARTDomain {
             return status == HAL_OK;
         }
 
-        // BYTES BLOCKING RECEIVE
-        // TODO: trivially copyable??
+        /**
+         * @brief Sends a single trivially copyable variable or struct over UART.
+         * 
+         * Accepts primitives (char, uint8_t, float) and POD structs (excluding strings and spans).
+         */
+        template <typename T>
+            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>>
+                    && (!std::convertible_to<T, std::string_view>)      // Route to first send()
+                    && (!requires { std::span{std::declval<T>()}; })    // Route to sencon send()
+        bool send(const T& data, uint32_t timeout_ms = 100) {
+            using element_type = std::remove_volatile_t<T>;
+            auto status = HAL_UART_Transmit(
+                &uart_instance.huart,
+                reinterpret_cast<const uint8_t*>(&data),
+                static_cast<uint16_t>(sizeof(element_type)),            // Calculates size of struct
+                timeout_ms
+            );
+            return status == HAL_OK;
+        }
+
+        /**
+         * @brief Receives a contiguous buffer of elements over UART.
+         * 
+         * Accepts std::span.
+         */
         template <typename E, size_t S>
-        bool receive(span<E, S> data, uint32_t timeout_ms = 100) {
+        bool receive(std::span<E, S> data, uint32_t timeout_ms = 100) {
             auto status = HAL_UART_Receive(
                 &uart_instance.huart,
                 reinterpret_cast<uint8_t*>(data.data()),
                 static_cast<uint16_t>(data.size_bytes()),
+                timeout_ms
+            );
+            return status == HAL_OK;
+        }
+
+        /**
+         * @brief Receives a single trivially copyable variable or struct over UART.
+         * 
+         * Accepts primitives (char, uint8_t, float) and POD structs (excluding spans).
+         */
+        template <typename T>
+            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>>
+                     && (!requires { std::declval<T>().size_bytes(); })
+        bool receive(T& data, uint32_t timeout_ms = 100) {
+            using element_type = std::remove_volatile_t<T>;
+            auto status = HAL_UART_Receive(
+                &uart_instance.huart,
+                reinterpret_cast<uint8_t*>(const_cast<element_type*>(&data)),
+                static_cast<uint16_t>(sizeof(element_type)),
                 timeout_ms
             );
             return status == HAL_OK;
