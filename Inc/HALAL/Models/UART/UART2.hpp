@@ -465,7 +465,9 @@ struct UARTDomain {
             return check_status(status, true);
         }
 
-        // Strings without \0
+        /**
+         * @brief Sends a string over UART using DMA.
+         */
         bool send_DMA(std::string_view str, volatile bool* operation_flag = nullptr) {
             if (uart_instance.huart.hdmatx == nullptr) {
                 PANIC("send_DMA called but no TX DMA stream was configured");
@@ -482,7 +484,9 @@ struct UARTDomain {
             return check_status(status);
         }
 
-        // Contiguous buffers
+        /**
+         * @brief Sends a contiguous buffer over UART using DMA.
+         */
         template <typename E, size_t S>
             requires (!std::is_same_v<std::remove_cv_t<E>, char>)
         bool send_DMA(std::span<E, S> data, volatile bool* operation_flag = nullptr) {
@@ -501,7 +505,9 @@ struct UARTDomain {
             return check_status(status);
         }
 
-        // Primitives and structs
+        /**
+         * @brief Sends a trivially copyable object over UART using DMA.
+         */
         template <typename T>
             requires std::is_trivially_copyable_v<std::remove_volatile_t<T>>
                     && (!std::convertible_to<T, std::string_view>)      // Route to first send_DMA()
@@ -523,7 +529,9 @@ struct UARTDomain {
             return check_status(status);
         }
 
-        // Contiguous buffers
+        /**
+         * @brief Receives a contiguous buffer over UART using DMA.
+         */
         template <typename E, size_t S>
         bool receive_DMA(std::span<E, S> data, volatile bool* operation_flag = nullptr) {
             if (uart_instance.huart.hdmarx == nullptr) {
@@ -539,7 +547,9 @@ struct UARTDomain {
             return check_status(status);
         }
 
-        // Primitives and structs
+        /**
+         * @brief Receives a trivially copyable object over UART using DMA.
+         */
         template <typename T>
             requires std::is_trivially_copyable_v<std::remove_volatile_t<T>>
                     && (!requires { std::declval<T>().size_bytes(); })
@@ -560,38 +570,65 @@ struct UARTDomain {
 
         // ===== Control methods =====
 
+        /**
+         * @brief Checks if a transmission is in progress.
+         */
         bool is_tx_busy() const {
             return uart_instance.huart.gState != HAL_UART_STATE_READY;
         }
 
+        /**
+         * @brief Checks if a reception is in progress.
+         */
         bool is_rx_busy() const {
             return uart_instance.huart.RxState != HAL_UART_STATE_READY;
         }
 
+        /**
+         * @brief Aborts both transmission and reception.
+         */
         bool abort() {
             return HAL_UART_Abort(&uart_instance.huart) == HAL_OK;
         }
 
+        /**
+         * @brief Aborts ongoing transmission.
+         */
         bool abort_tx() {
             return HAL_UART_AbortTransmit(&uart_instance.huart) == HAL_OK;
         }
 
+        /**
+         * @brief Aborts ongoing reception.
+         */
         bool abort_rx() {
             return HAL_UART_AbortReceive(&uart_instance.huart) == HAL_OK;
         }
 
+        /**
+         * @brief Aborts ongoing operations and resets the peripheral.
+         */
         void abort_and_recover() {
             uart_instance.recover();
         }
 
+        /**
+         * @brief Checks if an operation was aborted since last reset.
+         */
         bool was_aborted() const {
             return uart_instance.was_aborted;
         }
 
+        /**
+         * @brief Clears the abort flag.
+         */
         void clear_abort_flag() {
             uart_instance.was_aborted = false;
         }
 
+        /**
+         * @brief Gets the error counter for this UART instance.
+         */
         uint32_t get_error_count() const {
             return uart_instance.error_count;
         }
