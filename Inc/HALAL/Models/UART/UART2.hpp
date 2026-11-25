@@ -222,6 +222,8 @@ struct UARTDomain {
         GPIODomain::GPIO tx_gpio;
         GPIODomain::GPIO rx_gpio;
 
+        DMADomain::DMA<dma_rx_stream, dma_tx_stream> dma_rx_tx;
+
         /**
          * @brief Compile time constructor. Checks pins and configs.
          */
@@ -234,7 +236,8 @@ struct UARTDomain {
             : peripheral{periph},
               config{conf},
               tx_gpio(make_gpio(tx, periph)),
-              rx_gpio(make_gpio(rx, periph)) 
+              rx_gpio(make_gpio(rx, periph)),
+              dma_rx_tx(dma_peripheral(periph))
         {
             config.validate();
         }
@@ -252,18 +255,16 @@ struct UARTDomain {
 
             e.config = config;
 
-            if constexpr (dma_tx_stream != DMADomain::Stream::none) {
-                DMADomain::DMA<dma_tx_stream> tx_dma(dma_peripheral(peripheral));
-                e.dma_tx_idx = tx_dma.inscribe(ctx)[0];
-            } else {
-                e.dma_tx_idx = std::nullopt;
-            }
-
             if constexpr (dma_rx_stream != DMADomain::Stream::none) {
-                DMADomain::DMA<dma_rx_stream> rx_dma(dma_peripheral(peripheral));
-                e.dma_rx_idx = rx_dma.inscribe(ctx)[0];
+                e.dma_rx_idx = ctx.template add<DMADomain>(dma_rx_tx.e[0], &dma_rx_tx);
             } else {
                 e.dma_rx_idx = std::nullopt;
+            }
+
+            if constexpr (dma_tx_stream != DMADomain::Stream::none) {
+                e.dma_tx_idx = ctx.template add<DMADomain>(dma_rx_tx.e[1], &dma_rx_tx);
+            } else {
+                e.dma_tx_idx = std::nullopt;
             }
 
             return ctx.template add<UARTDomain>(e, this);
