@@ -113,18 +113,19 @@ bool UART::receive_polling(uint8_t id, span<uint8_t> data) {
     return true;
 }
 
-void HAL_UART_RxCpltCallback(UART_HandleTypeDef* huart) {
-    auto result =
-        find_if(UART::registered_uart.begin(), UART::registered_uart.end(), [&](auto uart) {
-            return uart.second->huart == huart;
-        });
+// Rewritten in UART2.cpp for UART refactor
+// void HAL_UART_RxCpltCallback(UART_HandleTypeDef* huart) {
+//     auto result =
+//         find_if(UART::registered_uart.begin(), UART::registered_uart.end(), [&](auto uart) {
+//             return uart.second->huart == huart;
+//         });
 
-    if (result != UART::registered_uart.end()) {
-        (*result).second->receive_ready = true;
-    } else {
-        __NOP(); // TODO: Warning: Data received form an unknown UART
-    }
-}
+//     if (result != UART::registered_uart.end()) {
+//         (*result).second->receive_ready = true;
+//     } else {
+//         __NOP(); // TODO: Warning: Data received form an unknown UART
+//     }
+// }
 
 bool UART::has_next_packet(uint8_t id) {
     if (not UART::registered_uart.contains(id))
@@ -174,10 +175,11 @@ void UART::print_by_uart(char* ptr, int len) {
     UART::transmit_polling(UART::printf_uart, data);
 }
 
-void HAL_UART_ErrorCallback(UART_HandleTypeDef* uart) {
-    // TODO: Fault, UART error
-    return;
-}
+// Rewritten in UART2.cpp for UART refactor
+// void HAL_UART_ErrorCallback(UART_HandleTypeDef* uart) {
+//     // TODO: Fault, UART error
+//     return;
+// }
 
 void UART::init(UART::Instance* uart) {
 

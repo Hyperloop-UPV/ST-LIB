@@ -1,0 +1,169 @@
+#include "HALAL/Models/UART/UART2.hpp"
+
+extern "C" {
+
+/**
+ * =========================================
+ *               IRQ Handlers
+ * =========================================
+ */
+
+void USART1_IRQHandler(void) {
+    auto inst = ST_LIB::UARTDomain::uart_instances[0];
+    if (inst == nullptr) {
+        PANIC("USART1 IRQ Handler called but instance is null");
+        return;
+    }
+    HAL_UART_IRQHandler(&inst->huart);
+}
+
+void USART2_IRQHandler(void) {
+    auto inst = ST_LIB::UARTDomain::uart_instances[1];
+    if (inst == nullptr) {
+        PANIC("USART2 IRQ Handler called but instance is null");
+        return;
+    }
+    HAL_UART_IRQHandler(&inst->huart);
+}
+
+void USART3_IRQHandler(void) {
+    auto inst = ST_LIB::UARTDomain::uart_instances[2];
+    if (inst == nullptr) {
+        PANIC("USART3 IRQ Handler called but instance is null");
+        return;
+    }
+    HAL_UART_IRQHandler(&inst->huart);
+}
+
+void UART4_IRQHandler(void) {
+    auto inst = ST_LIB::UARTDomain::uart_instances[3];
+    if (inst == nullptr) {
+        PANIC("UART4 IRQ Handler called but instance is null");
+        return;
+    }
+    HAL_UART_IRQHandler(&inst->huart);
+}
+
+void UART5_IRQHandler(void) {
+    auto inst = ST_LIB::UARTDomain::uart_instances[4];
+    if (inst == nullptr) {
+        PANIC("UART5 IRQ Handler called but instance is null");
+        return;
+    }
+    HAL_UART_IRQHandler(&inst->huart);
+}
+
+void USART6_IRQHandler(void) {
+    auto inst = ST_LIB::UARTDomain::uart_instances[5];
+    if (inst == nullptr) {
+        PANIC("USART6 IRQ Handler called but instance is null");
+        return;
+    }
+    HAL_UART_IRQHandler(&inst->huart);
+}
+
+void UART7_IRQHandler(void) {
+    auto inst = ST_LIB::UARTDomain::uart_instances[6];
+    if (inst == nullptr) {
+        PANIC("UART7 IRQ Handler called but instance is null");
+        return;
+    }
+    HAL_UART_IRQHandler(&inst->huart);
+}
+
+void UART8_IRQHandler(void) {
+    auto inst = ST_LIB::UARTDomain::uart_instances[7];
+    if (inst == nullptr) {
+        PANIC("UART8 IRQ Handler called but instance is null");
+        return;
+    }
+    HAL_UART_IRQHandler(&inst->huart);
+}
+
+void UART9_IRQHandler(void) {
+    auto inst = ST_LIB::UARTDomain::uart_instances[8];
+    if (inst == nullptr) {
+        PANIC("UART9 IRQ Handler called but instance is null");
+        return;
+    }
+    HAL_UART_IRQHandler(&inst->huart);
+}
+
+void USART10_IRQHandler(void) {
+    auto inst = ST_LIB::UARTDomain::uart_instances[9];
+    if (inst == nullptr) {
+        PANIC("USART10 IRQ Handler called but instance is null");
+        return;
+    }
+    HAL_UART_IRQHandler(&inst->huart);
+}
+
+/**
+ * =========================================
+ *               HAL Callbacks
+ * =========================================
+ */
+
+void HAL_UART_TxCpltCallback(UART_HandleTypeDef* huart) {
+    auto& uart_instances = ST_LIB::UARTDomain::uart_instances;
+
+    for (auto* inst : uart_instances) {
+        if (inst != nullptr && &inst->huart == huart) {
+            if (inst->operation_flag != nullptr) {
+                *(inst->operation_flag) = true;
+                inst->operation_flag = nullptr;
+            }
+            return;
+        }
+    }
+
+    PANIC("UART Tx Callback called but instance is null");
+}
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef* huart) {
+    auto& uart_instances = ST_LIB::UARTDomain::uart_instances;
+
+    for (auto* inst : uart_instances) {
+        if (inst != nullptr && &inst->huart == huart) {
+            if (inst->operation_flag != nullptr) {
+                *(inst->operation_flag) = true;
+                inst->operation_flag = nullptr;
+            }
+            return;
+        }
+    }
+
+    PANIC("UART Rx Callback called but instance is null");
+}
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef* huart) {
+    auto& uart_instances = ST_LIB::UARTDomain::uart_instances;
+
+    uint32_t error_code = huart->ErrorCode;
+    ST_LIB::UARTDomain::Instance* inst = nullptr;
+    uint32_t inst_idx = 0;
+
+    for (std::size_t i = 0; i < ST_LIB::UARTDomain::max_instances; ++i) {
+        if (uart_instances[i] != nullptr && &uart_instances[i]->huart == huart) {
+            inst = uart_instances[i];
+            inst_idx = static_cast<uint32_t>(i);
+            break;
+        }
+    }
+
+    if (inst == nullptr) {
+        PANIC("UART Error Callback called but instance is null");
+        return;
+    }
+
+    if (!inst->recover()) {
+        PANIC(
+            "UART instance %lu failed with error 0x%08lX (recovery failed, error count: %lu)",
+            inst_idx,
+            error_code,
+            inst->error_count
+        );
+    }
+}
+
+} // extern "C"
