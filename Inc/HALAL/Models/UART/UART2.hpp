@@ -234,14 +234,16 @@ struct UARTDomain {
 
             e.config = config;
 
-            if constexpr (dma_tx_stream != DMADomain::none) {
-                e.dma_tx_idx = tx_dma.inscribe(ctx);
+            if constexpr (dma_tx_stream != DMADomain::Stream::none) {
+                DMADomain::DMA<dma_tx_stream> tx_dma(dma_peripheral(peripheral));
+                e.dma_tx_idx = tx_dma.inscribe(ctx)[0];
             } else {
                 e.dma_tx_idx = std::nullopt;
             }
 
-            if constexpr (dma_rx_stream != DMADomain::none) {
-                e.dma_rx_idx = rx_dma.inscribe(ctx);
+            if constexpr (dma_rx_stream != DMADomain::Stream::none) {
+                DMADomain::DMA<dma_rx_stream> rx_dma(dma_peripheral(peripheral));
+                e.dma_rx_idx = rx_dma.inscribe(ctx)[0];
             } else {
                 e.dma_rx_idx = std::nullopt;
             }
@@ -445,6 +447,8 @@ struct UARTDomain {
             cfgs[i].tx_gpio_idx = entries[i].tx_gpio_idx;
             cfgs[i].rx_gpio_idx = entries[i].rx_gpio_idx;
             cfgs[i].config = entries[i].config;
+            cfgs[i].dma_rx_idx = entries[i].dma_rx_idx;
+            cfgs[i].dma_tx_idx = entries[i].dma_tx_idx;
 
             std::size_t idx = get_peripheral_index(entries[i].peripheral);
             if (used_peripherals[idx]) {
