@@ -465,7 +465,7 @@ struct UARTDomain {
     /**
      * @brief Helper to translate UARTPeripheral to its global interrupt number.
      */
-    static consteval IRQn_Type get_irqn(UARTPeripheral peripheral) {
+    static constexpr IRQn_Type get_irqn(UARTPeripheral peripheral) {
         switch (peripheral) {
             case usart1:  return USART1_IRQn;
             case usart2:  return USART2_IRQn;
