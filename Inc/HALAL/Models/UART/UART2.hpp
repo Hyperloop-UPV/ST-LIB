@@ -192,8 +192,8 @@ struct UARTDomain {
      */
 
     template <
-        DMADomain::Stream dma_rx_stream = DMADomain::none,
-        DMADomain::Stream dma_tx_stream = DMADomain::none
+        DMADomain::Stream dma_rx_stream = DMADomain::Stream::none,
+        DMADomain::Stream dma_tx_stream = DMADomain::Stream::none
     >
     struct Device {
         using domain = UARTDomain;
@@ -274,7 +274,7 @@ struct UARTDomain {
     }
 
     /**
-     * @brief Enables RCC APB bus needed by the given uart (RM0468 pag. 427 y 433).
+     * @brief Enables RCC APB bus needed by the given uart.
      */
     static void enable_uart_clock(UARTPeripheral peripheral) {
         switch (peripheral) {
@@ -308,6 +308,8 @@ struct UARTDomain {
 
         volatile uint32_t error_count;
         volatile bool was_aborted;
+
+        volatile bool* operation_flag;
 
         bool recover() {
             HAL_UART_Abort(&huart);
@@ -461,6 +463,26 @@ struct UARTDomain {
     }
 
     /**
+     * @brief Helper to translate UARTPeripheral to its global interrupt number.
+     */
+    static consteval IRQn_Type get_irqn(UARTPeripheral peripheral) {
+        switch (peripheral) {
+            case usart1:  return USART1_IRQn;
+            case usart2:  return USART2_IRQn;
+            case usart3:  return USART3_IRQn;
+            case uart4:   return UART4_IRQn;
+            case uart5:   return UART5_IRQn;
+            case usart6:  return USART6_IRQn;
+            case uart7:   return UART7_IRQn;
+            case uart8:   return UART8_IRQn;
+            case uart9:   return UART9_IRQn;
+            case usart10: return USART10_IRQn;
+            default:      return (IRQn_Type)0;
+        }
+    }
+
+
+    /**
      * @brief Run-time object
      */
     template <std::size_t N>
@@ -477,6 +499,7 @@ struct UARTDomain {
                 instances[i].instance = reinterpret_cast<USART_TypeDef*>(e.peripheral);
                 instances[i].error_count = 0;
                 instances[i].was_aborted = false;
+                instances[i].operation_flag = nullptr; 
 
                 // ENABLE CLOCKS
                 enable_uart_clock(e.peripheral);
@@ -522,6 +545,14 @@ struct UARTDomain {
                     PANIC("Unable to init UART peripheral");
                     return;
                 }
+
+                // Initalize interruptions only if dma provided
+                if (e.dma_tx_idx.has_value() || e.dma_rx_idx.has_value()) {
+                    IRQn_Type irqn = get_irqn(e.peripheral);
+                    HAL_NVIC_SetPriority(irqn, 1, 0);
+                    HAL_NVIC_EnableIRQ(irqn);
+                }
+                
 
                 uart_instances[get_peripheral_index(e.peripheral)] = &instances[i];
             }
