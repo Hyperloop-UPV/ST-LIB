@@ -388,7 +388,7 @@ struct UARTDomain {
                 static_cast<uint16_t>(str.size()),
                 timeout_ms
             );
-            return status == HAL_OK;
+            return check_status(status, true);
         }
 
         /**
@@ -407,7 +407,7 @@ struct UARTDomain {
                 static_cast<uint16_t>(data.size_bytes()),
                 timeout_ms
             );
-            return status == HAL_OK;
+            return check_status(status, true);
         }
 
         /**
@@ -427,7 +427,7 @@ struct UARTDomain {
                 static_cast<uint16_t>(sizeof(element_type)),            // Calculates size of struct
                 timeout_ms
             );
-            return status == HAL_OK;
+            return check_status(status, true);
         }
 
         /**
@@ -443,7 +443,7 @@ struct UARTDomain {
                 static_cast<uint16_t>(data.size_bytes()),
                 timeout_ms
             );
-            return status == HAL_OK;
+            return check_status(status, true);
         }
 
         /**
@@ -462,7 +462,7 @@ struct UARTDomain {
                 static_cast<uint16_t>(sizeof(element_type)),
                 timeout_ms
             );
-            return status == HAL_OK;
+            return check_status(status, true);
         }
 
         // Strings without \0
@@ -485,7 +485,7 @@ struct UARTDomain {
         // Contiguous buffers
         template <typename E, size_t S>
             requires (!std::is_same_v<std::remove_cv_t<E>, char>)
-        bool send_dma(std::span<E, S> data, volatile bool* operation_flag = nullptr) {
+        bool send_DMA(std::span<E, S> data, volatile bool* operation_flag = nullptr) {
             if (uart_instance.huart.hdmatx == nullptr) {
                 PANIC("send_DMA called but no TX DMA stream was configured");
                 return false;
@@ -504,9 +504,9 @@ struct UARTDomain {
         // Primitives and structs
         template <typename T>
             requires std::is_trivially_copyable_v<std::remove_volatile_t<T>>
-                    && (!std::convertible_to<T, std::string_view>)      // Route to first send_dma()
-                    && (!requires { std::span{std::declval<T>()}; })    // Route to sencon send_dma()
-        bool send_dma(const T& data, volatile bool* operation_flag = nullptr) {
+                    && (!std::convertible_to<T, std::string_view>)      // Route to first send_DMA()
+                    && (!requires { std::span{std::declval<T>()}; })    // Route to second send_DMA()
+        bool send_DMA(const T& data, volatile bool* operation_flag = nullptr) {
             if (uart_instance.huart.hdmatx == nullptr) {
                 PANIC("send_DMA called but no TX DMA stream was configured");
                 return false;
@@ -560,7 +560,6 @@ struct UARTDomain {
 
         // ===== Control methods =====
 
-
         bool is_tx_busy() const {
             return uart_instance.huart.gState != HAL_UART_STATE_READY;
         }
@@ -573,14 +572,38 @@ struct UARTDomain {
             return HAL_UART_Abort(&uart_instance.huart) == HAL_OK;
         }
 
+        bool abort_tx() {
+            return HAL_UART_AbortTransmit(&uart_instance.huart) == HAL_OK;
+        }
 
+        bool abort_rx() {
+            return HAL_UART_AbortReceive(&uart_instance.huart) == HAL_OK;
+        }
+
+        void abort_and_recover() {
+            uart_instance.recover();
+        }
+
+        bool was_aborted() const {
+            return uart_instance.was_aborted;
+        }
+
+        void clear_abort_flag() {
+            uart_instance.was_aborted = false;
+        }
+
+        uint32_t get_error_count() const {
+            return uart_instance.error_count;
+        }
 
     private:
         Instance& uart_instance;
 
-        bool check_status(HAL_StatusTypeDef status) {
+        bool check_status(HAL_StatusTypeDef status, bool allow_timeout = false) {
             if (status == HAL_OK) return true;
             if (status == HAL_BUSY) return false;
+            // If blocksing send/receive time out they dont PANIC
+            if (allow_timeout && status == HAL_TIMEOUT) return false;
             PANIC("UART error status: %u", static_cast<uint8_t>(status));
             return false;
         }
