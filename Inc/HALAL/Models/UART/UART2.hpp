@@ -140,6 +140,8 @@ struct UARTDomain {
         UARTPeripheral peripheral;
         std::size_t tx_gpio_idx;
         std::size_t rx_gpio_idx;
+        std::optional<std::size_t> dma_rx_idx{std::nullopt};
+        std::optional<std::size_t> dma_tx_idx{std::nullopt};
         UARTConfig config;
     };
 
@@ -147,6 +149,8 @@ struct UARTDomain {
         UARTPeripheral peripheral;
         std::size_t tx_gpio_idx;
         std::size_t rx_gpio_idx;
+        std::optional<std::size_t> dma_rx_idx;
+        std::optional<std::size_t> dma_tx_idx;
         UARTConfig config;
     };
 
@@ -164,8 +168,33 @@ struct UARTDomain {
     }
 
     /**
+     * @brief Helper to translate UARTPeripheral to its DMADomain::Peripheral
+     */
+    static consteval DMADomain::Peripheral dma_peripheral(UARTPeripheral peripheral) {
+    switch (peripheral) {
+        case usart1:  return DMADomain::Peripheral::usart1;
+        case usart2:  return DMADomain::Peripheral::usart2;
+        case usart3:  return DMADomain::Peripheral::usart3;
+        case uart4:   return DMADomain::Peripheral::uart4;
+        case uart5:   return DMADomain::Peripheral::uart5;
+        case usart6:  return DMADomain::Peripheral::usart6;
+        case uart7:   return DMADomain::Peripheral::uart7;
+        case uart8:   return DMADomain::Peripheral::uart8;
+        case uart9:   return DMADomain::Peripheral::uart9;
+        case usart10: return DMADomain::Peripheral::usart10;
+        default:      return DMADomain::Peripheral::none;
+    }
+}
+
+
+    /**
      * @brief Request object
      */
+
+    template <
+        DMADomain::Stream dma_rx_stream = DMADomain::none,
+        DMADomain::Stream dma_tx_stream = DMADomain::none
+    >
     struct Device {
         using domain = UARTDomain;
 
@@ -193,7 +222,7 @@ struct UARTDomain {
         }
 
         /**
-         * @brief Writtes GPIOs and UART to Board context.
+         * @brief Writtes GPIOs, optional DMAs and UART to Board context.
          */
         template <class Ctx> 
         consteval std::size_t inscribe(Ctx& ctx) const {
@@ -202,7 +231,20 @@ struct UARTDomain {
             
             e.tx_gpio_idx = tx_gpio.inscribe(ctx);
             e.rx_gpio_idx = rx_gpio.inscribe(ctx);
+
             e.config = config;
+
+            if constexpr (dma_tx_stream != DMADomain::none) {
+                e.dma_tx_idx = tx_dma.inscribe(ctx);
+            } else {
+                e.dma_tx_idx = std::nullopt;
+            }
+
+            if constexpr (dma_rx_stream != DMADomain::none) {
+                e.dma_rx_idx = rx_dma.inscribe(ctx);
+            } else {
+                e.dma_rx_idx = std::nullopt;
+            }
 
             return ctx.template add<UARTDomain>(e, this);
         }
@@ -421,7 +463,10 @@ struct UARTDomain {
     struct Init {
         static inline std::array<Instance, N> instances;
 
-        static void init(std::span<const Config, N> cfgs) {
+        static void init(
+            std::span<const Config, N> cfgs,
+            std::span<DMADomain::Instance> dma_peripherals
+        ) {
             for (std::size_t i = 0; i < N; ++i) {
                 const auto& e = cfgs[i];
 
@@ -435,6 +480,22 @@ struct UARTDomain {
                 // HAL UART PARAMETERS
                 auto& huart = instances[i].huart;
                 huart.Instance = instances[i].instance;
+
+                // Conditional TX DMA link
+                if (e.dma_tx_idx.has_value()) {
+                    auto& dma_tx = dma_peripherals[*e.dma_tx_idx];
+                    huart.hdmatx = &dma_tx.dma;
+                    dma_tx.dma.Parent = &huart;
+                    HAL_DMA_Init(huart.hdmatx);
+                }
+
+                // Conditional RX DMA link
+                if (e.dma_rx_idx.has_value()) {
+                    auto& dma_rx = dma_peripherals[*e.dma_rx_idx];
+                    huart.hdmarx = &dma_rx.dma;
+                    dma_rx.dma.Parent = &huart;
+                    HAL_DMA_Init(huart.hdmarx);
+                }                
 
                 huart.Init.BaudRate = UARTConfigTypes::translate_baud_rate(e.config.baud_rate);
                 huart.Init.WordLength = UARTConfigTypes::translate_word_length(e.config.word_length);
