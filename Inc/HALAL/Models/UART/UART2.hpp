@@ -18,6 +18,24 @@
 
 #include <string_view>
 
+// Forward declaration of IRQ handlers and HAL callbacks
+extern "C" {
+    void USART1_IRQHandler(void);
+    void USART2_IRQHandler(void);
+    void USART3_IRQHandler(void);
+    void UART4_IRQHandler(void);
+    void UART5_IRQHandler(void);
+    void USART6_IRQHandler(void);
+    void UART7_IRQHandler(void);
+    void UART8_IRQHandler(void);
+    void UART9_IRQHandler(void);
+    void USART10_IRQHandler(void);
+
+    void HAL_UART_TxCpltCallback(UART_HandleTypeDef* huart);
+    void HAL_UART_RxCpltCallback(UART_HandleTypeDef* huart);
+    void HAL_UART_ErrorCallback(UART_HandleTypeDef* huart);
+}
+
 namespace ST_LIB {
 extern void compile_error(const char* msg);
 
@@ -301,6 +319,20 @@ struct UARTDomain {
     struct Instance {
         template <std::size_t> friend struct Init;
         template <auto&> friend struct UARTWrapper;
+
+        friend void ::USART1_IRQHandler(void);
+        friend void ::USART2_IRQHandler(void);
+        friend void ::USART3_IRQHandler(void);
+        friend void ::UART4_IRQHandler(void);
+        friend void ::UART5_IRQHandler(void);
+        friend void ::USART6_IRQHandler(void);
+        friend void ::UART7_IRQHandler(void);
+        friend void ::UART8_IRQHandler(void);
+        friend void ::UART9_IRQHandler(void);
+        friend void ::USART10_IRQHandler(void);
+        friend void ::HAL_UART_TxCpltCallback(UART_HandleTypeDef* huart);
+        friend void ::HAL_UART_RxCpltCallback(UART_HandleTypeDef* huart);
+        friend void ::HAL_UART_ErrorCallback(UART_HandleTypeDef* huart);
 
     private:
         UART_HandleTypeDef huart;
