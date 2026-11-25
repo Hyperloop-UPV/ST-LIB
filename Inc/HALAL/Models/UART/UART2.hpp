@@ -367,8 +367,11 @@ struct UARTDomain {
     static inline Instance* uart_instances[max_instances];
 
     /**
-     * @brief Minimal Wrapper
+     * =========================================
+     *          Wrapper, public API
+     * =========================================
      */
+
     template <auto& device_request>
     struct UARTWrapper {
         UARTWrapper(Instance& instance) : uart_instance{instance} {}
@@ -462,8 +465,125 @@ struct UARTDomain {
             return status == HAL_OK;
         }
 
+        // Strings without \0
+        bool send_DMA(std::string_view str, volatile bool* operation_flag = nullptr) {
+            if (uart_instance.huart.hdmatx == nullptr) {
+                PANIC("send_DMA called but no TX DMA stream was configured");
+                return false;
+            }
+
+            uart_instance.operation_flag = operation_flag;
+
+            auto status = HAL_UART_Transmit_DMA(
+                &uart_instance.huart,
+                reinterpret_cast<const uint8_t*>(str.data()),
+                static_cast<uint16_t>(str.size())
+            );
+            return check_status(status);
+        }
+
+        // Contiguous buffers
+        template <typename E, size_t S>
+            requires (!std::is_same_v<std::remove_cv_t<E>, char>)
+        bool send_dma(std::span<E, S> data, volatile bool* operation_flag = nullptr) {
+            if (uart_instance.huart.hdmatx == nullptr) {
+                PANIC("send_DMA called but no TX DMA stream was configured");
+                return false;
+            }
+
+            uart_instance.operation_flag = operation_flag;
+
+            auto status = HAL_UART_Transmit_DMA(
+                &uart_instance.huart,
+                reinterpret_cast<const uint8_t*>(data.data()),
+                static_cast<uint16_t>(data.size_bytes())
+            );
+            return check_status(status);
+        }
+
+        // Primitives and structs
+        template <typename T>
+            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>>
+                    && (!std::convertible_to<T, std::string_view>)      // Route to first send_dma()
+                    && (!requires { std::span{std::declval<T>()}; })    // Route to sencon send_dma()
+        bool send_dma(const T& data, volatile bool* operation_flag = nullptr) {
+            if (uart_instance.huart.hdmatx == nullptr) {
+                PANIC("send_DMA called but no TX DMA stream was configured");
+                return false;
+            }
+
+            uart_instance.operation_flag = operation_flag;
+
+            using element_type = std::remove_volatile_t<T>;
+            auto status = HAL_UART_Transmit_DMA(
+                &uart_instance.huart,
+                reinterpret_cast<const uint8_t*>(&data),
+                static_cast<uint16_t>(sizeof(element_type))
+            );
+            return check_status(status);
+        }
+
+        // Contiguous buffers
+        template <typename E, size_t S>
+        bool receive_DMA(std::span<E, S> data, volatile bool* operation_flag = nullptr) {
+            if (uart_instance.huart.hdmarx == nullptr) {
+                PANIC("receive_DMA called but no RX DMA stream was configured");
+                return false;
+            }
+            uart_instance.operation_flag = operation_flag;
+            auto status = HAL_UART_Receive_DMA(
+                &uart_instance.huart,
+                reinterpret_cast<uint8_t*>(data.data()),
+                static_cast<uint16_t>(data.size_bytes())
+            );
+            return check_status(status);
+        }
+
+        // Primitives and structs
+        template <typename T>
+            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>>
+                    && (!requires { std::declval<T>().size_bytes(); })
+        bool receive_DMA(T& data, volatile bool* operation_flag = nullptr) {
+            using element_type = std::remove_volatile_t<T>;
+            if (uart_instance.huart.hdmarx == nullptr) {
+                PANIC("receive_DMA called but no RX DMA stream was configured");
+                return false;
+            }
+            uart_instance.operation_flag = operation_flag;
+            auto status = HAL_UART_Receive_DMA(
+                &uart_instance.huart,
+                reinterpret_cast<uint8_t*>(const_cast<element_type*>(&data)),
+                static_cast<uint16_t>(sizeof(element_type))
+            );
+            return check_status(status);
+        }
+
+        // ===== Control methods =====
+
+
+        bool is_tx_busy() const {
+            return uart_instance.huart.gState != HAL_UART_STATE_READY;
+        }
+
+        bool is_rx_busy() const {
+            return uart_instance.huart.RxState != HAL_UART_STATE_READY;
+        }
+
+        bool abort() {
+            return HAL_UART_Abort(&uart_instance.huart) == HAL_OK;
+        }
+
+
+
     private:
         Instance& uart_instance;
+
+        bool check_status(HAL_StatusTypeDef status) {
+            if (status == HAL_OK) return true;
+            if (status == HAL_BUSY) return false;
+            PANIC("UART error status: %u", static_cast<uint8_t>(status));
+            return false;
+        }
     };
 
     /**
