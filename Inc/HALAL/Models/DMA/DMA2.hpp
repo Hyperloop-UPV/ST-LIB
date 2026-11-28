@@ -336,7 +336,7 @@ struct DMADomain {
 
         if (instance == Peripheral::uart4 && i == 0)
             return DMA_REQUEST_UART4_RX;
-        if (instance == Peripheral::uart4 && i == 4)
+        if (instance == Peripheral::uart4 && i == 1)
             return DMA_REQUEST_UART4_TX;
         if (instance == Peripheral::uart5 && i == 0)
             return DMA_REQUEST_UART5_RX;
