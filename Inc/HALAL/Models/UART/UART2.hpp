@@ -342,7 +342,8 @@ struct UARTDomain {
         volatile uint32_t error_count;
         volatile bool was_aborted;
 
-        volatile bool* operation_flag;
+        volatile bool* tx_operation_flag;
+        volatile bool* rx_operation_flag;
 
         bool recover() {
             HAL_UART_Abort(&huart);
@@ -351,6 +352,8 @@ struct UARTDomain {
             uint32_t newErrorCount = error_count + 1;
             error_count = newErrorCount;
             was_aborted = true;
+            tx_operation_flag = nullptr;
+            rx_operation_flag = nullptr;
 
             // Turn off
             auto status = HAL_UART_DeInit(&huart);
@@ -475,7 +478,7 @@ struct UARTDomain {
                 return false;
             }
 
-            uart_instance.operation_flag = operation_flag;
+            uart_instance.tx_operation_flag = operation_flag;
 
             auto status = HAL_UART_Transmit_DMA(
                 &uart_instance.huart,
@@ -496,7 +499,7 @@ struct UARTDomain {
                 return false;
             }
 
-            uart_instance.operation_flag = operation_flag;
+            uart_instance.tx_operation_flag = operation_flag;
 
             auto status = HAL_UART_Transmit_DMA(
                 &uart_instance.huart,
@@ -519,7 +522,7 @@ struct UARTDomain {
                 return false;
             }
 
-            uart_instance.operation_flag = operation_flag;
+            uart_instance.tx_operation_flag = operation_flag;
 
             using element_type = std::remove_volatile_t<T>;
             auto status = HAL_UART_Transmit_DMA(
@@ -539,7 +542,7 @@ struct UARTDomain {
                 PANIC("receive_DMA called but no RX DMA stream was configured");
                 return false;
             }
-            uart_instance.operation_flag = operation_flag;
+            uart_instance.rx_operation_flag = operation_flag;
             auto status = HAL_UART_Receive_DMA(
                 &uart_instance.huart,
                 reinterpret_cast<uint8_t*>(data.data()),
@@ -560,7 +563,7 @@ struct UARTDomain {
                 PANIC("receive_DMA called but no RX DMA stream was configured");
                 return false;
             }
-            uart_instance.operation_flag = operation_flag;
+            uart_instance.rx_operation_flag = operation_flag;
             auto status = HAL_UART_Receive_DMA(
                 &uart_instance.huart,
                 reinterpret_cast<uint8_t*>(const_cast<element_type*>(&data)),
@@ -712,7 +715,8 @@ struct UARTDomain {
                 instances[i].instance = reinterpret_cast<USART_TypeDef*>(e.peripheral);
                 instances[i].error_count = 0;
                 instances[i].was_aborted = false;
-                instances[i].operation_flag = nullptr; 
+                instances[i].tx_operation_flag = nullptr; 
+                instances[i].rx_operation_flag = nullptr; 
 
                 // ENABLE CLOCKS
                 enable_uart_clock(e.peripheral);

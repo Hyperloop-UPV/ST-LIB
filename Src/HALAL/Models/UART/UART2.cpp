@@ -109,9 +109,9 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef* huart) {
 
     for (auto* inst : uart_instances) {
         if (inst != nullptr && &inst->huart == huart) {
-            if (inst->operation_flag != nullptr) {
-                *(inst->operation_flag) = true;
-                inst->operation_flag = nullptr;
+            if (inst->tx_operation_flag != nullptr) {
+                *(inst->tx_operation_flag) = true;
+                inst->tx_operation_flag = nullptr;
             }
             return;
         }
@@ -125,9 +125,9 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef* huart) {
 
     for (auto* inst : uart_instances) {
         if (inst != nullptr && &inst->huart == huart) {
-            if (inst->operation_flag != nullptr) {
-                *(inst->operation_flag) = true;
-                inst->operation_flag = nullptr;
+            if (inst->rx_operation_flag != nullptr) {
+                *(inst->rx_operation_flag) = true;
+                inst->rx_operation_flag = nullptr;
             }
             return;
         }
