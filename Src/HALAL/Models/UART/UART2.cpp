@@ -136,6 +136,41 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef* huart) {
     PANIC("UART Rx Callback called but instance is null");
 }
 
+void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef* huart, uint16_t Size) {
+    // We ignore half transfer event.
+    if (HAL_UARTEx_GetRxEventType(huart) == HAL_UART_RXEVENT_HT) {
+        return;
+    }
+
+    auto& uart_instances = ST_LIB::UARTDomain::uart_instances;
+
+    for (auto* inst : uart_instances) {
+        if (inst != nullptr && &inst->huart == huart) {
+            if (inst->rx_idle_size != nullptr) {
+                *(inst->rx_idle_size) = Size;
+                inst->rx_idle_size = nullptr;
+            }
+            if (inst->rx_idle_flag != nullptr) {
+                *(inst->rx_idle_flag) = true;
+                inst->rx_idle_flag = nullptr;
+            }
+
+            auto cb = inst->rx_idle_callback;
+            inst->rx_idle_callback = nullptr;
+
+            // Clean DMA for next operation.
+            HAL_UART_AbortReceive(huart);
+
+            if (cb != nullptr) {
+                cb(Size);
+            }
+            return;
+        }
+    }
+
+    PANIC("UART RxEvent Callback called but instance is null");
+}
+
 void HAL_UART_ErrorCallback(UART_HandleTypeDef* huart) {
     auto& uart_instances = ST_LIB::UARTDomain::uart_instances;
 

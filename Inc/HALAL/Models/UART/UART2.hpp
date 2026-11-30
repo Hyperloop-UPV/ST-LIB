@@ -33,6 +33,7 @@ extern "C" {
 
     void HAL_UART_TxCpltCallback(UART_HandleTypeDef* huart);
     void HAL_UART_RxCpltCallback(UART_HandleTypeDef* huart);
+    void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef* huart, uint16_t Size);
     void HAL_UART_ErrorCallback(UART_HandleTypeDef* huart);
 }
 
@@ -346,6 +347,7 @@ struct UARTDomain {
         friend void ::USART10_IRQHandler(void);
         friend void ::HAL_UART_TxCpltCallback(UART_HandleTypeDef* huart);
         friend void ::HAL_UART_RxCpltCallback(UART_HandleTypeDef* huart);
+        friend void ::HAL_UARTEx_RxEventCallback(UART_HandleTypeDef* huart, uint16_t Size);
         friend void ::HAL_UART_ErrorCallback(UART_HandleTypeDef* huart);
 
     private:
@@ -358,6 +360,9 @@ struct UARTDomain {
 
         volatile bool* tx_operation_flag{nullptr};
         volatile bool* rx_operation_flag{nullptr};
+        volatile bool* rx_idle_flag{nullptr};
+        volatile std::size_t* rx_idle_size{nullptr};
+        void (*rx_idle_callback)(std::size_t){nullptr};
 
         struct CircularRxState {
             uint8_t* buffer{nullptr};
@@ -383,6 +388,9 @@ struct UARTDomain {
             was_aborted = true;
             tx_operation_flag = nullptr;
             rx_operation_flag = nullptr;
+            rx_idle_flag = nullptr;
+            rx_idle_size = nullptr;
+            rx_idle_callback = nullptr;
             circular_rx.is_active = false;
             circular_rx.read_index = 0;
 
@@ -605,6 +613,78 @@ struct UARTDomain {
             return check_status(status);
         }
 
+        // ===== Receive-To-Idle API =====
+
+        /**
+         * @brief Receives a variable-length buffer until an IDLE line event occurs or buffer is full (blocking).
+         */
+        template <typename E, size_t S>
+        bool receive_until_idle(std::span<E, S> data, std::size_t& bytes_received, uint32_t timeout_ms = 100) {
+            uint16_t rx_len = 0;
+            auto status = HAL_UARTEx_ReceiveToIdle(
+                &uart_instance.huart,
+                reinterpret_cast<uint8_t*>(data.data()),
+                static_cast<uint16_t>(data.size_bytes()),
+                &rx_len,
+                timeout_ms
+            );
+            bytes_received = rx_len;
+            return check_status(status);
+        }
+
+        /**
+         * @brief Initiates non-blocking reception using DMA until an IDLE line event occurs or buffer is full.
+         */
+        template <typename E, size_t S>
+        bool receive_until_idle_DMA(
+            std::span<E, S> data,
+            volatile bool* operation_flag = nullptr,
+            volatile std::size_t* bytes_received = nullptr
+        ) {
+            if (uart_instance.huart.hdmarx == nullptr) {
+                PANIC("receive_until_idle_DMA called but no RX DMA stream was configured");
+                return false;
+            }
+            uart_instance.circular_rx.is_active = false;
+            uart_instance.rx_operation_flag = nullptr;
+            uart_instance.rx_idle_flag = operation_flag;
+            uart_instance.rx_idle_size = bytes_received;
+            uart_instance.rx_idle_callback = nullptr;
+
+            auto status = HAL_UARTEx_ReceiveToIdle_DMA(
+                &uart_instance.huart,
+                reinterpret_cast<uint8_t*>(data.data()),
+                static_cast<uint16_t>(data.size_bytes())
+            );
+            return check_status(status);
+        }
+
+        /**
+         * @brief Initiates non-blocking reception using DMA with a completion callback called upon IDLE event or buffer full.
+         */
+        template <typename E, size_t S>
+        bool receive_until_idle_DMA(
+            std::span<E, S> data,
+            void (*callback)(std::size_t bytes_received)
+        ) {
+            if (uart_instance.huart.hdmarx == nullptr) {
+                PANIC("receive_until_idle_DMA called but no RX DMA stream was configured");
+                return false;
+            }
+            uart_instance.circular_rx.is_active = false;
+            uart_instance.rx_operation_flag = nullptr;
+            uart_instance.rx_idle_flag = nullptr;
+            uart_instance.rx_idle_size = nullptr;
+            uart_instance.rx_idle_callback = callback;
+
+            auto status = HAL_UARTEx_ReceiveToIdle_DMA(
+                &uart_instance.huart,
+                reinterpret_cast<uint8_t*>(data.data()),
+                static_cast<uint16_t>(data.size_bytes())
+            );
+            return check_status(status);
+        }
+
         // ===== Circular DMA Reception API =====
 
         /**
@@ -747,6 +827,11 @@ struct UARTDomain {
          */
         bool abort() {
             uart_instance.circular_rx.is_active = false;
+            uart_instance.tx_operation_flag = nullptr;
+            uart_instance.rx_operation_flag = nullptr;
+            uart_instance.rx_idle_flag = nullptr;
+            uart_instance.rx_idle_size = nullptr;
+            uart_instance.rx_idle_callback = nullptr;
             return HAL_UART_Abort(&uart_instance.huart) == HAL_OK;
         }
 
@@ -754,6 +839,7 @@ struct UARTDomain {
          * @brief Aborts ongoing transmission.
          */
         bool abort_tx() {
+            uart_instance.tx_operation_flag = nullptr;
             return HAL_UART_AbortTransmit(&uart_instance.huart) == HAL_OK;
         }
 
@@ -762,6 +848,10 @@ struct UARTDomain {
          */
         bool abort_rx() {
             uart_instance.circular_rx.is_active = false;
+            uart_instance.rx_operation_flag = nullptr;
+            uart_instance.rx_idle_flag = nullptr;
+            uart_instance.rx_idle_size = nullptr;
+            uart_instance.rx_idle_callback = nullptr;
             return HAL_UART_AbortReceive(&uart_instance.huart) == HAL_OK;
         }
 
@@ -906,6 +996,9 @@ struct UARTDomain {
                 instances[i].was_aborted = false;
                 instances[i].tx_operation_flag = nullptr; 
                 instances[i].rx_operation_flag = nullptr; 
+                instances[i].rx_idle_flag = nullptr;
+                instances[i].rx_idle_size = nullptr;
+                instances[i].rx_idle_callback = nullptr; 
 
                 // ENABLE CLOCKS
                 enable_uart_clock(e.peripheral);
