@@ -915,6 +915,29 @@ struct UARTDomain {
             uart_instance.last_error_code = HAL_UART_ERROR_NONE;
         }
 
+        /**
+         * @brief Changes the UART baud rate dynamically at runtime.
+         */
+        bool set_baud_rate(uint32_t baud) {
+            abort();
+            uart_instance.huart.Init.BaudRate = baud;
+            return check_status(HAL_UART_Init(&uart_instance.huart));
+        }
+
+        /**
+         * @brief Changes the UART baud rate dynamically using strong-typed BaudRate enum.
+         */
+        bool set_baud_rate(UARTConfigTypes::BaudRate baud) {
+            return set_baud_rate(static_cast<uint32_t>(baud));
+        }
+
+        /**
+         * @brief Gets current configured baud rate in bits per second.
+         */
+        uint32_t get_baud_rate() const {
+            return uart_instance.huart.Init.BaudRate;
+        }
+
     private:
         Instance& uart_instance;
 
