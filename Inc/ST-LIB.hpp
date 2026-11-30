@@ -318,7 +318,7 @@ public:
             cfg.spi_cfgs,
             GPIODomain::Init<gpioN>::instances,
             DMADomain::Init<dmaN>::instances
-        );  
+        );
         UARTDomain::Init<uartN>::init(cfg.uart_cfgs, DMADomain::Init<dmaN>::instances);
         DigitalOutputDomain::Init<doutN>::init(cfg.dout_cfgs, GPIODomain::Init<gpioN>::instances);
         DigitalInputDomain::Init<dinN>::init(cfg.din_cfgs, GPIODomain::Init<gpioN>::instances);

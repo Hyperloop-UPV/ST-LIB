@@ -381,7 +381,7 @@ struct DMADomain {
     static consteval bool is_tx_peripheral(Peripheral p) {
         return is_i2c(p) || is_spi(p) || is_fmac(p) || is_uart(p) || is_usart(p);
     }
-    
+
     static consteval uint32_t get_Direction(Peripheral instance, uint8_t i) {
         // MEMORTY TO MEMORY transmissions
         if (instance == Peripheral::none || (is_fmac(instance) && i == 0)) {

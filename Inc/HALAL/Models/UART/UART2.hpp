@@ -20,21 +20,21 @@
 
 // Forward declaration of IRQ handlers and HAL callbacks
 extern "C" {
-    void USART1_IRQHandler(void);
-    void USART2_IRQHandler(void);
-    void USART3_IRQHandler(void);
-    void UART4_IRQHandler(void);
-    void UART5_IRQHandler(void);
-    void USART6_IRQHandler(void);
-    void UART7_IRQHandler(void);
-    void UART8_IRQHandler(void);
-    void UART9_IRQHandler(void);
-    void USART10_IRQHandler(void);
+void USART1_IRQHandler(void);
+void USART2_IRQHandler(void);
+void USART3_IRQHandler(void);
+void UART4_IRQHandler(void);
+void UART5_IRQHandler(void);
+void USART6_IRQHandler(void);
+void UART7_IRQHandler(void);
+void UART8_IRQHandler(void);
+void UART9_IRQHandler(void);
+void USART10_IRQHandler(void);
 
-    void HAL_UART_TxCpltCallback(UART_HandleTypeDef* huart);
-    void HAL_UART_RxCpltCallback(UART_HandleTypeDef* huart);
-    void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef* huart, uint16_t Size);
-    void HAL_UART_ErrorCallback(UART_HandleTypeDef* huart);
+void HAL_UART_TxCpltCallback(UART_HandleTypeDef* huart);
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef* huart);
+void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef* huart, uint16_t Size);
+void HAL_UART_ErrorCallback(UART_HandleTypeDef* huart);
 }
 
 namespace ST_LIB {
@@ -74,69 +74,96 @@ struct UARTDomain {
         // =========================================================================
         // USART1 (APB2) - TX/RX
         // =========================================================================
-        UartPinMap{usart1, PA9,  AF7}, UartPinMap{usart1, PA10, AF7},
-        UartPinMap{usart1, PB6,  AF7}, UartPinMap{usart1, PB7,  AF7},
-        UartPinMap{usart1, PB14, AF4}, UartPinMap{usart1, PB15, AF4},
+        UartPinMap{usart1, PA9, AF7},
+        UartPinMap{usart1, PA10, AF7},
+        UartPinMap{usart1, PB6, AF7},
+        UartPinMap{usart1, PB7, AF7},
+        UartPinMap{usart1, PB14, AF4},
+        UartPinMap{usart1, PB15, AF4},
 
         // =========================================================================
         // USART2 (APB1) - TX/RX
         // =========================================================================
-        UartPinMap{usart2, PA2,  AF7}, UartPinMap{usart2, PA3,  AF7},
-        UartPinMap{usart2, PD5,  AF7}, UartPinMap{usart2, PD6,  AF7},
+        UartPinMap{usart2, PA2, AF7},
+        UartPinMap{usart2, PA3, AF7},
+        UartPinMap{usart2, PD5, AF7},
+        UartPinMap{usart2, PD6, AF7},
 
         // =========================================================================
         // USART3 (APB1) - TX/RX
         // =========================================================================
-        UartPinMap{usart3, PB10, AF7}, UartPinMap{usart3, PB11, AF7},
-        UartPinMap{usart3, PC10, AF7}, UartPinMap{usart3, PC11, AF7},
-        UartPinMap{usart3, PD8,  AF7}, UartPinMap{usart3, PD9,  AF7},
+        UartPinMap{usart3, PB10, AF7},
+        UartPinMap{usart3, PB11, AF7},
+        UartPinMap{usart3, PC10, AF7},
+        UartPinMap{usart3, PC11, AF7},
+        UartPinMap{usart3, PD8, AF7},
+        UartPinMap{usart3, PD9, AF7},
 
         // =========================================================================
         // UART4 (APB1) - TX/RX
         // =========================================================================
-        UartPinMap{uart4,  PA0,  AF8}, UartPinMap{uart4,  PA1,  AF8},
-        UartPinMap{uart4,  PA12, AF6}, UartPinMap{uart4,  PA11, AF6},
-        UartPinMap{uart4,  PB9,  AF8}, UartPinMap{uart4,  PB8,  AF8},
-        UartPinMap{uart4,  PC10, AF8}, UartPinMap{uart4,  PC11, AF8},
-        UartPinMap{uart4,  PD1,  AF8}, UartPinMap{uart4,  PD0,  AF8},
+        UartPinMap{uart4, PA0, AF8},
+        UartPinMap{uart4, PA1, AF8},
+        UartPinMap{uart4, PA12, AF6},
+        UartPinMap{uart4, PA11, AF6},
+        UartPinMap{uart4, PB9, AF8},
+        UartPinMap{uart4, PB8, AF8},
+        UartPinMap{uart4, PC10, AF8},
+        UartPinMap{uart4, PC11, AF8},
+        UartPinMap{uart4, PD1, AF8},
+        UartPinMap{uart4, PD0, AF8},
 
         // =========================================================================
         // UART5 (APB1) - TX/RX
         // =========================================================================
-        UartPinMap{uart5,  PB6,  AF14}, UartPinMap{uart5,  PB5,  AF14},
-        UartPinMap{uart5,  PB13, AF14}, UartPinMap{uart5,  PB12, AF14},
-        UartPinMap{uart5,  PC12, AF8},  UartPinMap{uart5,  PD2,  AF8},
+        UartPinMap{uart5, PB6, AF14},
+        UartPinMap{uart5, PB5, AF14},
+        UartPinMap{uart5, PB13, AF14},
+        UartPinMap{uart5, PB12, AF14},
+        UartPinMap{uart5, PC12, AF8},
+        UartPinMap{uart5, PD2, AF8},
 
         // =========================================================================
         // USART6 (APB2) - TX/RX
         // =========================================================================
-        UartPinMap{usart6, PC6,  AF7}, UartPinMap{usart6, PC7,  AF7},
-        UartPinMap{usart6, PG14, AF7}, UartPinMap{usart6, PG9,  AF7},
+        UartPinMap{usart6, PC6, AF7},
+        UartPinMap{usart6, PC7, AF7},
+        UartPinMap{usart6, PG14, AF7},
+        UartPinMap{usart6, PG9, AF7},
 
         // =========================================================================
         // UART7 (APB1) - TX/RX
         // =========================================================================
-        UartPinMap{uart7,  PA15, AF11}, UartPinMap{uart7,  PA8,  AF11},
-        UartPinMap{uart7,  PB4,  AF11}, UartPinMap{uart7,  PB3,  AF11},
-        UartPinMap{uart7,  PE8,  AF7},  UartPinMap{uart7,  PE7,  AF7},
-        UartPinMap{uart7,  PF7,  AF7},  UartPinMap{uart7,  PF6,  AF7},
+        UartPinMap{uart7, PA15, AF11},
+        UartPinMap{uart7, PA8, AF11},
+        UartPinMap{uart7, PB4, AF11},
+        UartPinMap{uart7, PB3, AF11},
+        UartPinMap{uart7, PE8, AF7},
+        UartPinMap{uart7, PE7, AF7},
+        UartPinMap{uart7, PF7, AF7},
+        UartPinMap{uart7, PF6, AF7},
 
         // =========================================================================
         // UART8 (APB1) - TX/RX
         // =========================================================================
-        UartPinMap{uart8,  PE1,  AF8}, UartPinMap{uart8,  PE0,  AF8},
+        UartPinMap{uart8, PE1, AF8},
+        UartPinMap{uart8, PE0, AF8},
 
         // =========================================================================
         // UART9 (APB2) - TX/RX
         // =========================================================================
-        UartPinMap{uart9,  PD15, AF11}, UartPinMap{uart9,  PD14, AF11},
-        UartPinMap{uart9,  PG1,  AF11}, UartPinMap{uart9,  PG0,  AF11},
+        UartPinMap{uart9, PD15, AF11},
+        UartPinMap{uart9, PD14, AF11},
+        UartPinMap{uart9, PG1, AF11},
+        UartPinMap{uart9, PG0, AF11},
 
         // =========================================================================
         // USART10 (APB2) - TX/RX
         // =========================================================================
-        UartPinMap{usart10, PE3, AF11}, UartPinMap{usart10, PE2, AF11},
-        UartPinMap{usart10, PG12, AF4}, UartPinMap{usart10, PG11, AF4}
+        UartPinMap{usart10, PE3, AF11},
+        UartPinMap{usart10, PE2, AF11},
+        UartPinMap{usart10, PG12, AF4},
+        UartPinMap{usart10, PG11, AF4}
     };
 
     /**
@@ -148,7 +175,7 @@ struct UARTDomain {
                 return entry.af;
             }
         }
-        
+
         compile_error("Selected pin is not valid for the specified UART peripheral");
         return NO_AF;
     }
@@ -179,9 +206,9 @@ struct UARTDomain {
     static consteval GPIODomain::GPIO make_gpio(const Pin& pin, UARTPeripheral peripheral) {
         return GPIODomain::GPIO(
             pin,
-            GPIODomain::OperationMode::ALT_PP,      // TX needs fast transitions
-            GPIODomain::Pull::Up,                   // UART protocol specifies HIGH when there is no transmission 
-            GPIODomain::Speed::VeryHigh,            // Needed for high baudrates to avoid distorted waves
+            GPIODomain::OperationMode::ALT_PP, // TX needs fast transitions
+            GPIODomain::Pull::Up, // UART protocol specifies HIGH when there is no transmission
+            GPIODomain::Speed::VeryHigh, // Needed for high baudrates to avoid distorted waves
             get_af(pin, peripheral)
         );
     }
@@ -190,21 +217,31 @@ struct UARTDomain {
      * @brief Helper to translate UARTPeripheral to its DMADomain::Peripheral
      */
     static consteval DMADomain::Peripheral dma_peripheral(UARTPeripheral peripheral) {
-    switch (peripheral) {
-        case usart1:  return DMADomain::Peripheral::usart1;
-        case usart2:  return DMADomain::Peripheral::usart2;
-        case usart3:  return DMADomain::Peripheral::usart3;
-        case uart4:   return DMADomain::Peripheral::uart4;
-        case uart5:   return DMADomain::Peripheral::uart5;
-        case usart6:  return DMADomain::Peripheral::usart6;
-        case uart7:   return DMADomain::Peripheral::uart7;
-        case uart8:   return DMADomain::Peripheral::uart8;
-        case uart9:   return DMADomain::Peripheral::uart9;
-        case usart10: return DMADomain::Peripheral::usart10;
-        default:      return DMADomain::Peripheral::none;
+        switch (peripheral) {
+        case usart1:
+            return DMADomain::Peripheral::usart1;
+        case usart2:
+            return DMADomain::Peripheral::usart2;
+        case usart3:
+            return DMADomain::Peripheral::usart3;
+        case uart4:
+            return DMADomain::Peripheral::uart4;
+        case uart5:
+            return DMADomain::Peripheral::uart5;
+        case usart6:
+            return DMADomain::Peripheral::usart6;
+        case uart7:
+            return DMADomain::Peripheral::uart7;
+        case uart8:
+            return DMADomain::Peripheral::uart8;
+        case uart9:
+            return DMADomain::Peripheral::uart9;
+        case usart10:
+            return DMADomain::Peripheral::usart10;
+        default:
+            return DMADomain::Peripheral::none;
+        }
     }
-}
-
 
     /**
      * @brief Request object
@@ -212,8 +249,7 @@ struct UARTDomain {
 
     template <
         DMADomain::Stream dma_rx_stream = DMADomain::Stream::none,
-        DMADomain::Stream dma_tx_stream = DMADomain::Stream::none
-    >
+        DMADomain::Stream dma_tx_stream = DMADomain::Stream::none>
     struct Device {
         using domain = UARTDomain;
 
@@ -234,23 +270,18 @@ struct UARTDomain {
             GPIODomain::Pin rx,
             UARTConfig conf = UARTConfig{}
         )
-            : peripheral{periph},
-              config{conf},
-              tx_gpio(make_gpio(tx, periph)),
-              rx_gpio(make_gpio(rx, periph)),
-              dma_rx_tx(dma_peripheral(periph))
-        {
+            : peripheral{periph}, config{conf}, tx_gpio(make_gpio(tx, periph)),
+              rx_gpio(make_gpio(rx, periph)), dma_rx_tx(dma_peripheral(periph)) {
             config.validate();
         }
 
         /**
          * @brief Writtes GPIOs, optional DMAs and UART to Board context.
          */
-        template <class Ctx> 
-        consteval std::size_t inscribe(Ctx& ctx) const {
+        template <class Ctx> consteval std::size_t inscribe(Ctx& ctx) const {
             Entry e;
             e.peripheral = peripheral;
-            
+
             e.tx_gpio_idx = tx_gpio.inscribe(ctx);
             e.rx_gpio_idx = rx_gpio.inscribe(ctx);
 
@@ -279,17 +310,28 @@ struct UARTDomain {
      */
     static constexpr std::size_t get_peripheral_index(UARTPeripheral p) {
         switch (p) {
-        case usart1:  return 0;
-        case usart2:  return 1;
-        case usart3:  return 2;
-        case uart4:   return 3;
-        case uart5:   return 4;
-        case usart6:  return 5;
-        case uart7:   return 6;
-        case uart8:   return 7;
-        case uart9:   return 8;
-        case usart10: return 9;
-        default:      return 0;
+        case usart1:
+            return 0;
+        case usart2:
+            return 1;
+        case usart3:
+            return 2;
+        case uart4:
+            return 3;
+        case uart5:
+            return 4;
+        case usart6:
+            return 5;
+        case uart7:
+            return 6;
+        case uart8:
+            return 7;
+        case uart9:
+            return 8;
+        case usart10:
+            return 9;
+        default:
+            return 0;
         }
     }
 
@@ -298,16 +340,36 @@ struct UARTDomain {
      */
     static void enable_uart_clock(UARTPeripheral peripheral) {
         switch (peripheral) {
-        case usart1:  __HAL_RCC_USART1_CLK_ENABLE();  break;
-        case usart2:  __HAL_RCC_USART2_CLK_ENABLE();  break;
-        case usart3:  __HAL_RCC_USART3_CLK_ENABLE();  break;
-        case uart4:   __HAL_RCC_UART4_CLK_ENABLE();   break;
-        case uart5:   __HAL_RCC_UART5_CLK_ENABLE();   break;
-        case usart6:  __HAL_RCC_USART6_CLK_ENABLE();  break;
-        case uart7:   __HAL_RCC_UART7_CLK_ENABLE();   break;
-        case uart8:   __HAL_RCC_UART8_CLK_ENABLE();   break;
-        case uart9:   __HAL_RCC_UART9_CLK_ENABLE();   break;
-        case usart10: __HAL_RCC_USART10_CLK_ENABLE(); break;
+        case usart1:
+            __HAL_RCC_USART1_CLK_ENABLE();
+            break;
+        case usart2:
+            __HAL_RCC_USART2_CLK_ENABLE();
+            break;
+        case usart3:
+            __HAL_RCC_USART3_CLK_ENABLE();
+            break;
+        case uart4:
+            __HAL_RCC_UART4_CLK_ENABLE();
+            break;
+        case uart5:
+            __HAL_RCC_UART5_CLK_ENABLE();
+            break;
+        case usart6:
+            __HAL_RCC_USART6_CLK_ENABLE();
+            break;
+        case uart7:
+            __HAL_RCC_UART7_CLK_ENABLE();
+            break;
+        case uart8:
+            __HAL_RCC_UART8_CLK_ENABLE();
+            break;
+        case uart9:
+            __HAL_RCC_UART9_CLK_ENABLE();
+            break;
+        case usart10:
+            __HAL_RCC_USART10_CLK_ENABLE();
+            break;
         }
     }
 
@@ -319,18 +381,18 @@ struct UARTDomain {
      * @brief Detailed breakdown of UART hardware and DMA errors.
      */
     struct ErrorCounters {
-        uint32_t total{0};              /**< Total error incidences recorded */
-        uint32_t parity{0};             /**< Parity errors (PE) */
-        uint32_t noise{0};              /**< Noise detection errors (NE / NF) */
-        uint32_t framing{0};            /**< Framing errors (FE) */
-        uint32_t overrun{0};            /**< Receiver overrun errors (ORE) */
-        uint32_t dma{0};                /**< DMA transfer errors */
-        uint32_t receiver_timeout{0};   /**< Receiver timeout errors (RTO) */
+        uint32_t total{0};            /**< Total error incidences recorded */
+        uint32_t parity{0};           /**< Parity errors (PE) */
+        uint32_t noise{0};            /**< Noise detection errors (NE / NF) */
+        uint32_t framing{0};          /**< Framing errors (FE) */
+        uint32_t overrun{0};          /**< Receiver overrun errors (ORE) */
+        uint32_t dma{0};              /**< DMA transfer errors */
+        uint32_t receiver_timeout{0}; /**< Receiver timeout errors (RTO) */
     };
 
     /**
      * @brief Run-time UART object.
-     */  
+     */
     struct Instance {
         template <std::size_t> friend struct Init;
         template <auto&> friend struct UARTWrapper;
@@ -378,12 +440,18 @@ struct UARTDomain {
             errors.total++;
             last_error_code = error_code;
 
-            if (error_code & HAL_UART_ERROR_PE)  errors.parity++;
-            if (error_code & HAL_UART_ERROR_NE)  errors.noise++;
-            if (error_code & HAL_UART_ERROR_FE)  errors.framing++;
-            if (error_code & HAL_UART_ERROR_ORE) errors.overrun++;
-            if (error_code & HAL_UART_ERROR_DMA) errors.dma++;
-            if (error_code & HAL_UART_ERROR_RTO) errors.receiver_timeout++;
+            if (error_code & HAL_UART_ERROR_PE)
+                errors.parity++;
+            if (error_code & HAL_UART_ERROR_NE)
+                errors.noise++;
+            if (error_code & HAL_UART_ERROR_FE)
+                errors.framing++;
+            if (error_code & HAL_UART_ERROR_ORE)
+                errors.overrun++;
+            if (error_code & HAL_UART_ERROR_DMA)
+                errors.dma++;
+            if (error_code & HAL_UART_ERROR_RTO)
+                errors.receiver_timeout++;
 
             was_aborted = true;
             tx_operation_flag = nullptr;
@@ -396,15 +464,16 @@ struct UARTDomain {
 
             // Turn off
             auto status = HAL_UART_DeInit(&huart);
-            if (status != HAL_OK) return false;
-            
+            if (status != HAL_OK)
+                return false;
+
             // Turn on again
             status = HAL_UART_Init(&huart);
-            if (status != HAL_OK) return false;
+            if (status != HAL_OK)
+                return false;
 
             return true;
         }
-
     };
 
     static inline Instance* uart_instances[max_instances];
@@ -415,13 +484,12 @@ struct UARTDomain {
      * =========================================
      */
 
-    template <auto& device_request>
-    struct UARTWrapper {
+    template <auto& device_request> struct UARTWrapper {
         UARTWrapper(Instance& instance) : uart_instance{instance} {}
 
         /**
          * @brief Sends a text string over UART (excluding the \0 terminator).
-         * 
+         *
          * Accepts string literals, std::string_view, std::string, and const char*.
          */
         bool send(std::string_view str, uint32_t timeout_ms = 100) {
@@ -436,13 +504,13 @@ struct UARTDomain {
 
         /**
          * @brief Sends a contiguous buffer of elements over UART.
-         * 
+         *
          * Accepts std:span, std:array, raw buffers...
          */
         template <typename E, size_t S>
-            // Type trait to route char arrays to the previous send().
-            // This way we avoid sending the \0 terminator over UART.
-            requires (!std::is_same_v<std::remove_cv_t<E>, char>)
+        // Type trait to route char arrays to the previous send().
+        // This way we avoid sending the \0 terminator over UART.
+            requires(!std::is_same_v<std::remove_cv_t<E>, char>)
         bool send(std::span<E, S> data, uint32_t timeout_ms = 100) {
             auto status = HAL_UART_Transmit(
                 &uart_instance.huart,
@@ -455,19 +523,19 @@ struct UARTDomain {
 
         /**
          * @brief Sends a single trivially copyable variable or struct over UART.
-         * 
+         *
          * Accepts primitives (char, uint8_t, float) and POD structs (excluding strings and spans).
          */
         template <typename T>
-            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>>
-                    && (!std::convertible_to<T, std::string_view>)      // Route to first send()
-                    && (!requires { std::span{std::declval<T>()}; })    // Route to sencon send()
+            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>> &&
+                     (!std::convertible_to<T, std::string_view>)      // Route to first send()
+                     && (!requires { std::span{std::declval<T>()}; }) // Route to sencon send()
         bool send(const T& data, uint32_t timeout_ms = 100) {
             using element_type = std::remove_volatile_t<T>;
             auto status = HAL_UART_Transmit(
                 &uart_instance.huart,
                 reinterpret_cast<const uint8_t*>(&data),
-                static_cast<uint16_t>(sizeof(element_type)),            // Calculates size of struct
+                static_cast<uint16_t>(sizeof(element_type)), // Calculates size of struct
                 timeout_ms
             );
             return check_status(status, true);
@@ -475,7 +543,7 @@ struct UARTDomain {
 
         /**
          * @brief Receives a contiguous buffer of elements over UART.
-         * 
+         *
          * Accepts std::span.
          */
         template <typename E, size_t S>
@@ -491,12 +559,12 @@ struct UARTDomain {
 
         /**
          * @brief Receives a single trivially copyable variable or struct over UART.
-         * 
+         *
          * Accepts primitives (char, uint8_t, float) and POD structs (excluding spans).
          */
         template <typename T>
-            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>>
-                     && (!requires { std::declval<T>().size_bytes(); })
+            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>> &&
+                     (!requires { std::declval<T>().size_bytes(); })
         bool receive(T& data, uint32_t timeout_ms = 100) {
             using element_type = std::remove_volatile_t<T>;
             auto status = HAL_UART_Receive(
@@ -531,7 +599,7 @@ struct UARTDomain {
          * @brief Sends a contiguous buffer over UART using DMA.
          */
         template <typename E, size_t S>
-            requires (!std::is_same_v<std::remove_cv_t<E>, char>)
+            requires(!std::is_same_v<std::remove_cv_t<E>, char>)
         bool send_DMA(std::span<E, S> data, volatile bool* operation_flag = nullptr) {
             if (uart_instance.huart.hdmatx == nullptr) {
                 PANIC("send_DMA called but no TX DMA stream was configured");
@@ -552,9 +620,9 @@ struct UARTDomain {
          * @brief Sends a trivially copyable object over UART using DMA.
          */
         template <typename T>
-            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>>
-                    && (!std::convertible_to<T, std::string_view>)      // Route to first send_DMA()
-                    && (!requires { std::span{std::declval<T>()}; })    // Route to second send_DMA()
+            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>> &&
+                     (!std::convertible_to<T, std::string_view>)      // Route to first send_DMA()
+                     && (!requires { std::span{std::declval<T>()}; }) // Route to second send_DMA()
         bool send_DMA(const T& data, volatile bool* operation_flag = nullptr) {
             if (uart_instance.huart.hdmatx == nullptr) {
                 PANIC("send_DMA called but no TX DMA stream was configured");
@@ -595,8 +663,8 @@ struct UARTDomain {
          * @brief Receives a trivially copyable object over UART using DMA.
          */
         template <typename T>
-            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>>
-                    && (!requires { std::declval<T>().size_bytes(); })
+            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>> &&
+                     (!requires { std::declval<T>().size_bytes(); })
         bool receive_DMA(T& data, volatile bool* operation_flag = nullptr) {
             using element_type = std::remove_volatile_t<T>;
             if (uart_instance.huart.hdmarx == nullptr) {
@@ -616,10 +684,15 @@ struct UARTDomain {
         // ===== Receive-To-Idle API =====
 
         /**
-         * @brief Receives a variable-length buffer until an IDLE line event occurs or buffer is full (blocking).
+         * @brief Receives a variable-length buffer until an IDLE line event occurs or buffer is
+         * full (blocking).
          */
         template <typename E, size_t S>
-        bool receive_until_idle(std::span<E, S> data, std::size_t& bytes_received, uint32_t timeout_ms = 100) {
+        bool receive_until_idle(
+            std::span<E, S> data,
+            std::size_t& bytes_received,
+            uint32_t timeout_ms = 100
+        ) {
             uint16_t rx_len = 0;
             auto status = HAL_UARTEx_ReceiveToIdle(
                 &uart_instance.huart,
@@ -633,7 +706,8 @@ struct UARTDomain {
         }
 
         /**
-         * @brief Initiates non-blocking reception using DMA until an IDLE line event occurs or buffer is full.
+         * @brief Initiates non-blocking reception using DMA until an IDLE line event occurs or
+         * buffer is full.
          */
         template <typename E, size_t S>
         bool receive_until_idle_DMA(
@@ -660,13 +734,12 @@ struct UARTDomain {
         }
 
         /**
-         * @brief Initiates non-blocking reception using DMA with a completion callback called upon IDLE event or buffer full.
+         * @brief Initiates non-blocking reception using DMA with a completion callback called upon
+         * IDLE event or buffer full.
          */
         template <typename E, size_t S>
-        bool receive_until_idle_DMA(
-            std::span<E, S> data,
-            void (*callback)(std::size_t bytes_received)
-        ) {
+        bool
+        receive_until_idle_DMA(std::span<E, S> data, void (*callback)(std::size_t bytes_received)) {
             if (uart_instance.huart.hdmarx == nullptr) {
                 PANIC("receive_until_idle_DMA called but no RX DMA stream was configured");
                 return false;
@@ -695,8 +768,7 @@ struct UARTDomain {
          * @param buffer Contiguous memory span for the circular buffer.
          * @return bool True if DMA reception started successfully, false otherwise.
          */
-        template <typename E, size_t S>
-        bool start_circular_receive(std::span<E, S> buffer) {
+        template <typename E, size_t S> bool start_circular_receive(std::span<E, S> buffer) {
             if (uart_instance.huart.hdmarx == nullptr) {
                 PANIC("start_circular_receive called but no RX DMA stream was configured");
                 return false;
@@ -722,9 +794,7 @@ struct UARTDomain {
         /**
          * @brief Checks if circular DMA reception is currently active.
          */
-        bool is_circular_rx_active() const {
-            return uart_instance.circular_rx.is_active;
-        }
+        bool is_circular_rx_active() const { return uart_instance.circular_rx.is_active; }
 
         /**
          * @brief Returns the number of unread bytes currently available in the circular buffer.
@@ -737,7 +807,8 @@ struct UARTDomain {
             // __HAL_DMA_GET_COUNTER returns the number of remaining transfers in DMA_SxNDTR
             std::size_t remaining = __HAL_DMA_GET_COUNTER(uart_instance.huart.hdmarx);
             std::size_t cap = uart_instance.circular_rx.capacity;
-            if (cap == 0) return 0;
+            if (cap == 0)
+                return 0;
 
             std::size_t write_idx = (remaining <= cap) ? (cap - remaining) % cap : 0;
             std::size_t read_idx = uart_instance.circular_rx.read_index;
@@ -760,26 +831,26 @@ struct UARTDomain {
             }
 
             uint8_t byte = uart_instance.circular_rx.buffer[uart_instance.circular_rx.read_index];
-            uart_instance.circular_rx.read_index = 
+            uart_instance.circular_rx.read_index =
                 (uart_instance.circular_rx.read_index + 1) % uart_instance.circular_rx.capacity;
             return byte;
         }
 
         /**
-         * @brief Reads multiple bytes from the circular buffer into a destination span without blocking.
+         * @brief Reads multiple bytes from the circular buffer into a destination span without
+         * blocking.
          *
          * @param dest Span where read bytes will be stored.
          * @return std::size_t Number of bytes actually read.
          */
-        template <typename E, size_t S>
-        std::size_t read(std::span<E, S> dest) {
+        template <typename E, size_t S> std::size_t read(std::span<E, S> dest) {
             std::size_t avail = available();
             std::size_t to_read = std::min(avail, dest.size_bytes());
             uint8_t* out = reinterpret_cast<uint8_t*>(dest.data());
 
             for (std::size_t i = 0; i < to_read; ++i) {
                 out[i] = uart_instance.circular_rx.buffer[uart_instance.circular_rx.read_index];
-                uart_instance.circular_rx.read_index = 
+                uart_instance.circular_rx.read_index =
                     (uart_instance.circular_rx.read_index + 1) % uart_instance.circular_rx.capacity;
             }
 
@@ -811,16 +882,12 @@ struct UARTDomain {
         /**
          * @brief Checks if a transmission is in progress.
          */
-        bool is_tx_busy() const {
-            return uart_instance.huart.gState != HAL_UART_STATE_READY;
-        }
+        bool is_tx_busy() const { return uart_instance.huart.gState != HAL_UART_STATE_READY; }
 
         /**
          * @brief Checks if a reception is in progress.
          */
-        bool is_rx_busy() const {
-            return uart_instance.huart.RxState != HAL_UART_STATE_READY;
-        }
+        bool is_rx_busy() const { return uart_instance.huart.RxState != HAL_UART_STATE_READY; }
 
         /**
          * @brief Aborts both transmission and reception.
@@ -858,44 +925,32 @@ struct UARTDomain {
         /**
          * @brief Aborts ongoing operations and resets the peripheral.
          */
-        void abort_and_recover() {
-            uart_instance.recover();
-        }
+        void abort_and_recover() { uart_instance.recover(); }
 
         /**
          * @brief Checks if an operation was aborted since last reset.
          */
-        bool was_aborted() const {
-            return uart_instance.was_aborted;
-        }
+        bool was_aborted() const { return uart_instance.was_aborted; }
 
         /**
          * @brief Clears the abort flag.
          */
-        void clear_abort_flag() {
-            uart_instance.was_aborted = false;
-        }
+        void clear_abort_flag() { uart_instance.was_aborted = false; }
 
         /**
          * @brief Gets the total error count for this UART instance.
          */
-        uint32_t get_error_count() const {
-            return uart_instance.errors.total;
-        }
+        uint32_t get_error_count() const { return uart_instance.errors.total; }
 
         /**
          * @brief Gets the detailed breakdown of error counters.
          */
-        const ErrorCounters& get_errors() const {
-            return uart_instance.errors;
-        }
+        const ErrorCounters& get_errors() const { return uart_instance.errors; }
 
         /**
          * @brief Gets the last raw HAL error code.
          */
-        uint32_t get_last_error_code() const {
-            return uart_instance.last_error_code;
-        }
+        uint32_t get_last_error_code() const { return uart_instance.last_error_code; }
 
         /**
          * @brief Gets individual hardware error counts.
@@ -934,30 +989,31 @@ struct UARTDomain {
         /**
          * @brief Gets current configured baud rate in bits per second.
          */
-        uint32_t get_baud_rate() const {
-            return uart_instance.huart.Init.BaudRate;
-        }
+        uint32_t get_baud_rate() const { return uart_instance.huart.Init.BaudRate; }
 
     private:
         Instance& uart_instance;
 
         bool check_status(HAL_StatusTypeDef status, bool allow_timeout = false) {
-            if (status == HAL_OK) return true;
-            if (status == HAL_BUSY) return false;
+            if (status == HAL_OK)
+                return true;
+            if (status == HAL_BUSY)
+                return false;
             // If blocksing send/receive time out they dont PANIC
-            if (allow_timeout && status == HAL_TIMEOUT) return false;
+            if (allow_timeout && status == HAL_TIMEOUT)
+                return false;
             PANIC("UART error status: %u", static_cast<uint8_t>(status));
             return false;
         }
     };
 
     /**
-     * @brief Transforms Entry petition into a validated Config 
+     * @brief Transforms Entry petition into a validated Config
      */
-    template <size_t N>
-    static consteval array<Config, N> build(span<const Entry> entries) {
+    template <size_t N> static consteval array<Config, N> build(span<const Entry> entries) {
         array<Config, N> cfgs{};
-        if (N == 0) return cfgs;
+        if (N == 0)
+            return cfgs;
 
         bool used_peripherals[max_instances] = {false};
 
@@ -984,32 +1040,39 @@ struct UARTDomain {
      */
     static constexpr IRQn_Type get_irqn(UARTPeripheral peripheral) {
         switch (peripheral) {
-            case usart1:  return USART1_IRQn;
-            case usart2:  return USART2_IRQn;
-            case usart3:  return USART3_IRQn;
-            case uart4:   return UART4_IRQn;
-            case uart5:   return UART5_IRQn;
-            case usart6:  return USART6_IRQn;
-            case uart7:   return UART7_IRQn;
-            case uart8:   return UART8_IRQn;
-            case uart9:   return UART9_IRQn;
-            case usart10: return USART10_IRQn;
-            default:      return (IRQn_Type)0;
+        case usart1:
+            return USART1_IRQn;
+        case usart2:
+            return USART2_IRQn;
+        case usart3:
+            return USART3_IRQn;
+        case uart4:
+            return UART4_IRQn;
+        case uart5:
+            return UART5_IRQn;
+        case usart6:
+            return USART6_IRQn;
+        case uart7:
+            return UART7_IRQn;
+        case uart8:
+            return UART8_IRQn;
+        case uart9:
+            return UART9_IRQn;
+        case usart10:
+            return USART10_IRQn;
+        default:
+            return (IRQn_Type)0;
         }
     }
-
 
     /**
      * @brief Run-time object
      */
-    template <std::size_t N>
-    struct Init {
+    template <std::size_t N> struct Init {
         static inline std::array<Instance, N> instances;
 
-        static void init(
-            std::span<const Config, N> cfgs,
-            std::span<DMADomain::Instance> dma_peripherals
-        ) {
+        static void
+        init(std::span<const Config, N> cfgs, std::span<DMADomain::Instance> dma_peripherals) {
             for (std::size_t i = 0; i < N; ++i) {
                 const auto& e = cfgs[i];
 
@@ -1017,11 +1080,11 @@ struct UARTDomain {
                 instances[i].errors = ErrorCounters{};
                 instances[i].last_error_code = HAL_UART_ERROR_NONE;
                 instances[i].was_aborted = false;
-                instances[i].tx_operation_flag = nullptr; 
-                instances[i].rx_operation_flag = nullptr; 
+                instances[i].tx_operation_flag = nullptr;
+                instances[i].rx_operation_flag = nullptr;
                 instances[i].rx_idle_flag = nullptr;
                 instances[i].rx_idle_size = nullptr;
-                instances[i].rx_idle_callback = nullptr; 
+                instances[i].rx_idle_callback = nullptr;
 
                 // ENABLE CLOCKS
                 enable_uart_clock(e.peripheral);
@@ -1044,20 +1107,23 @@ struct UARTDomain {
                     huart.hdmarx = &dma_rx.dma;
                     dma_rx.dma.Parent = &huart;
                     HAL_DMA_Init(huart.hdmarx);
-                }                
+                }
 
                 huart.Init.BaudRate = UARTConfigTypes::translate_baud_rate(e.config.baud_rate);
-                huart.Init.WordLength = UARTConfigTypes::translate_word_length(e.config.word_length);
+                huart.Init.WordLength =
+                    UARTConfigTypes::translate_word_length(e.config.word_length);
                 huart.Init.StopBits = UARTConfigTypes::translate_stop_bits(e.config.stop_bits);
                 huart.Init.Parity = UARTConfigTypes::translate_parity(e.config.parity);
                 huart.Init.Mode = UARTConfigTypes::translate_mode(e.config.mode);
-                huart.Init.OverSampling = UARTConfigTypes::translate_oversampling(e.config.oversampling);
+                huart.Init.OverSampling =
+                    UARTConfigTypes::translate_oversampling(e.config.oversampling);
 
                 // Hardware flow control (RTS/CTS) not needed
                 huart.Init.HwFlowCtl = UART_HWCONTROL_NONE;
                 // TODO: ?
                 huart.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
-                // We use division by 1 in order to achieve all possible baudrates of UARTConfigTypes::BaudRate
+                // We use division by 1 in order to achieve all possible baudrates of
+                // UARTConfigTypes::BaudRate
                 huart.Init.ClockPrescaler = UART_PRESCALER_DIV1;
                 // This disables all advanced features: auto-baudrate, TX/RX swap/inversion, etc
                 huart.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
@@ -1074,13 +1140,11 @@ struct UARTDomain {
                     HAL_NVIC_SetPriority(irqn, 1, 0);
                     HAL_NVIC_EnableIRQ(irqn);
                 }
-                
 
                 uart_instances[get_peripheral_index(e.peripheral)] = &instances[i];
             }
         }
-    };    
-
+    };
 };
 } // namespace ST_LIB
 
