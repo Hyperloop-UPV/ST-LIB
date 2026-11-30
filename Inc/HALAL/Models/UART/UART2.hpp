@@ -345,6 +345,13 @@ struct UARTDomain {
         volatile bool* tx_operation_flag;
         volatile bool* rx_operation_flag;
 
+        struct CircularRxState {
+            uint8_t* buffer{nullptr};
+            std::size_t capacity{0};
+            volatile std::size_t read_index{0};
+            volatile bool is_active{false};
+        } circular_rx;
+
         bool recover() {
             HAL_UART_Abort(&huart);
 
@@ -354,6 +361,8 @@ struct UARTDomain {
             was_aborted = true;
             tx_operation_flag = nullptr;
             rx_operation_flag = nullptr;
+            circular_rx.is_active = false;
+            circular_rx.read_index = 0;
 
             // Turn off
             auto status = HAL_UART_DeInit(&huart);
@@ -542,6 +551,7 @@ struct UARTDomain {
                 PANIC("receive_DMA called but no RX DMA stream was configured");
                 return false;
             }
+            uart_instance.circular_rx.is_active = false;
             uart_instance.rx_operation_flag = operation_flag;
             auto status = HAL_UART_Receive_DMA(
                 &uart_instance.huart,
@@ -563,6 +573,7 @@ struct UARTDomain {
                 PANIC("receive_DMA called but no RX DMA stream was configured");
                 return false;
             }
+            uart_instance.circular_rx.is_active = false;
             uart_instance.rx_operation_flag = operation_flag;
             auto status = HAL_UART_Receive_DMA(
                 &uart_instance.huart,
@@ -570,6 +581,127 @@ struct UARTDomain {
                 static_cast<uint16_t>(sizeof(element_type))
             );
             return check_status(status);
+        }
+
+        // ===== Circular DMA Reception API =====
+
+        /**
+         * @brief Starts circular DMA reception into a user-provided buffer.
+         *        The buffer MUST reside in non-cached RAM (e.g. .ram_d1_nc).
+         *        DMA will continuously fill this buffer in the background in a circular fashion.
+         *
+         * @param buffer Contiguous memory span for the circular buffer.
+         * @return bool True if DMA reception started successfully, false otherwise.
+         */
+        template <typename E, size_t S>
+        bool start_circular_receive(std::span<E, S> buffer) {
+            if (uart_instance.huart.hdmarx == nullptr) {
+                PANIC("start_circular_receive called but no RX DMA stream was configured");
+                return false;
+            }
+            if (buffer.empty()) {
+                return false;
+            }
+
+            uart_instance.circular_rx.buffer = reinterpret_cast<uint8_t*>(buffer.data());
+            uart_instance.circular_rx.capacity = buffer.size_bytes();
+            uart_instance.circular_rx.read_index = 0;
+            uart_instance.circular_rx.is_active = true;
+            uart_instance.rx_operation_flag = nullptr;
+
+            auto status = HAL_UART_Receive_DMA(
+                &uart_instance.huart,
+                uart_instance.circular_rx.buffer,
+                static_cast<uint16_t>(uart_instance.circular_rx.capacity)
+            );
+            return check_status(status);
+        }
+
+        /**
+         * @brief Checks if circular DMA reception is currently active.
+         */
+        bool is_circular_rx_active() const {
+            return uart_instance.circular_rx.is_active;
+        }
+
+        /**
+         * @brief Returns the number of unread bytes currently available in the circular buffer.
+         */
+        std::size_t available() const {
+            if (!uart_instance.circular_rx.is_active || uart_instance.huart.hdmarx == nullptr) {
+                return 0;
+            }
+
+            // __HAL_DMA_GET_COUNTER returns the number of remaining transfers in DMA_SxNDTR
+            std::size_t remaining = __HAL_DMA_GET_COUNTER(uart_instance.huart.hdmarx);
+            std::size_t cap = uart_instance.circular_rx.capacity;
+            if (cap == 0) return 0;
+
+            std::size_t write_idx = (remaining <= cap) ? (cap - remaining) % cap : 0;
+            std::size_t read_idx = uart_instance.circular_rx.read_index;
+
+            if (write_idx >= read_idx) {
+                return write_idx - read_idx;
+            } else {
+                return cap - read_idx + write_idx;
+            }
+        }
+
+        /**
+         * @brief Reads a single byte from the circular buffer without blocking.
+         *
+         * @return std::optional<uint8_t> The byte read, or std::nullopt if no bytes available.
+         */
+        std::optional<uint8_t> read_byte() {
+            if (available() == 0) {
+                return std::nullopt;
+            }
+
+            uint8_t byte = uart_instance.circular_rx.buffer[uart_instance.circular_rx.read_index];
+            uart_instance.circular_rx.read_index = 
+                (uart_instance.circular_rx.read_index + 1) % uart_instance.circular_rx.capacity;
+            return byte;
+        }
+
+        /**
+         * @brief Reads multiple bytes from the circular buffer into a destination span without blocking.
+         *
+         * @param dest Span where read bytes will be stored.
+         * @return std::size_t Number of bytes actually read.
+         */
+        template <typename E, size_t S>
+        std::size_t read(std::span<E, S> dest) {
+            std::size_t avail = available();
+            std::size_t to_read = std::min(avail, dest.size_bytes());
+            uint8_t* out = reinterpret_cast<uint8_t*>(dest.data());
+
+            for (std::size_t i = 0; i < to_read; ++i) {
+                out[i] = uart_instance.circular_rx.buffer[uart_instance.circular_rx.read_index];
+                uart_instance.circular_rx.read_index = 
+                    (uart_instance.circular_rx.read_index + 1) % uart_instance.circular_rx.capacity;
+            }
+
+            return to_read;
+        }
+
+        /**
+         * @brief Peeks at the next byte in the circular buffer without advancing the read pointer.
+         *
+         * @return std::optional<uint8_t> The next byte, or std::nullopt if buffer is empty.
+         */
+        std::optional<uint8_t> peek() const {
+            if (available() == 0) {
+                return std::nullopt;
+            }
+            return uart_instance.circular_rx.buffer[uart_instance.circular_rx.read_index];
+        }
+
+        /**
+         * @brief Stops circular DMA reception.
+         */
+        bool stop_circular_receive() {
+            uart_instance.circular_rx.is_active = false;
+            return abort_rx();
         }
 
         // ===== Control methods =====
@@ -592,6 +724,7 @@ struct UARTDomain {
          * @brief Aborts both transmission and reception.
          */
         bool abort() {
+            uart_instance.circular_rx.is_active = false;
             return HAL_UART_Abort(&uart_instance.huart) == HAL_OK;
         }
 
@@ -606,6 +739,7 @@ struct UARTDomain {
          * @brief Aborts ongoing reception.
          */
         bool abort_rx() {
+            uart_instance.circular_rx.is_active = false;
             return HAL_UART_AbortReceive(&uart_instance.huart) == HAL_OK;
         }
 
