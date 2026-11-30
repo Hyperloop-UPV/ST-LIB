@@ -315,6 +315,19 @@ struct UARTDomain {
     template <auto& device_request> struct UARTWrapper;
 
     /**
+     * @brief Detailed breakdown of UART hardware and DMA errors.
+     */
+    struct ErrorCounters {
+        uint32_t total{0};              /**< Total error incidences recorded */
+        uint32_t parity{0};             /**< Parity errors (PE) */
+        uint32_t noise{0};              /**< Noise detection errors (NE / NF) */
+        uint32_t framing{0};            /**< Framing errors (FE) */
+        uint32_t overrun{0};            /**< Receiver overrun errors (ORE) */
+        uint32_t dma{0};                /**< DMA transfer errors */
+        uint32_t receiver_timeout{0};   /**< Receiver timeout errors (RTO) */
+    };
+
+    /**
      * @brief Run-time UART object.
      */  
     struct Instance {
@@ -339,11 +352,12 @@ struct UARTDomain {
         UART_HandleTypeDef huart;
         USART_TypeDef* instance;
 
-        volatile uint32_t error_count;
-        volatile bool was_aborted;
+        ErrorCounters errors{};
+        volatile uint32_t last_error_code{HAL_UART_ERROR_NONE};
+        volatile bool was_aborted{false};
 
-        volatile bool* tx_operation_flag;
-        volatile bool* rx_operation_flag;
+        volatile bool* tx_operation_flag{nullptr};
+        volatile bool* rx_operation_flag{nullptr};
 
         struct CircularRxState {
             uint8_t* buffer{nullptr};
@@ -352,12 +366,20 @@ struct UARTDomain {
             volatile bool is_active{false};
         } circular_rx;
 
-        bool recover() {
+        bool recover(uint32_t error_code = HAL_UART_ERROR_NONE) {
             HAL_UART_Abort(&huart);
 
-            // Record incidence
-            uint32_t newErrorCount = error_count + 1;
-            error_count = newErrorCount;
+            // Record incidence breakdown
+            errors.total++;
+            last_error_code = error_code;
+
+            if (error_code & HAL_UART_ERROR_PE)  errors.parity++;
+            if (error_code & HAL_UART_ERROR_NE)  errors.noise++;
+            if (error_code & HAL_UART_ERROR_FE)  errors.framing++;
+            if (error_code & HAL_UART_ERROR_ORE) errors.overrun++;
+            if (error_code & HAL_UART_ERROR_DMA) errors.dma++;
+            if (error_code & HAL_UART_ERROR_RTO) errors.receiver_timeout++;
+
             was_aborted = true;
             tx_operation_flag = nullptr;
             rx_operation_flag = nullptr;
@@ -765,10 +787,42 @@ struct UARTDomain {
         }
 
         /**
-         * @brief Gets the error counter for this UART instance.
+         * @brief Gets the total error count for this UART instance.
          */
         uint32_t get_error_count() const {
-            return uart_instance.error_count;
+            return uart_instance.errors.total;
+        }
+
+        /**
+         * @brief Gets the detailed breakdown of error counters.
+         */
+        const ErrorCounters& get_errors() const {
+            return uart_instance.errors;
+        }
+
+        /**
+         * @brief Gets the last raw HAL error code.
+         */
+        uint32_t get_last_error_code() const {
+            return uart_instance.last_error_code;
+        }
+
+        /**
+         * @brief Gets individual hardware error counts.
+         */
+        uint32_t get_overrun_errors() const { return uart_instance.errors.overrun; }
+        uint32_t get_framing_errors() const { return uart_instance.errors.framing; }
+        uint32_t get_parity_errors() const { return uart_instance.errors.parity; }
+        uint32_t get_noise_errors() const { return uart_instance.errors.noise; }
+        uint32_t get_dma_errors() const { return uart_instance.errors.dma; }
+        uint32_t get_timeout_errors() const { return uart_instance.errors.receiver_timeout; }
+
+        /**
+         * @brief Resets all error counters to zero.
+         */
+        void reset_errors() {
+            uart_instance.errors = ErrorCounters{};
+            uart_instance.last_error_code = HAL_UART_ERROR_NONE;
         }
 
     private:
@@ -847,7 +901,8 @@ struct UARTDomain {
                 const auto& e = cfgs[i];
 
                 instances[i].instance = reinterpret_cast<USART_TypeDef*>(e.peripheral);
-                instances[i].error_count = 0;
+                instances[i].errors = ErrorCounters{};
+                instances[i].last_error_code = HAL_UART_ERROR_NONE;
                 instances[i].was_aborted = false;
                 instances[i].tx_operation_flag = nullptr; 
                 instances[i].rx_operation_flag = nullptr; 

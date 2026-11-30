@@ -156,12 +156,12 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef* huart) {
         return;
     }
 
-    if (!inst->recover()) {
+    if (!inst->recover(error_code)) {
         PANIC(
-            "UART instance %lu failed with error 0x%08lX (recovery failed, error count: %lu)",
+            "UART instance %lu failed with error 0x%08lX (recovery failed, total errors: %lu)",
             inst_idx,
             error_code,
-            inst->error_count
+            inst->errors.total
         );
     }
 }
