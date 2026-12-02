@@ -10,6 +10,7 @@ public:
 
     virtual ~OrderProtocol() = default;
     virtual bool send_order(Order& order) = 0;
+    // Fixed-size static registry to avoid heap allocations
     static std::array<OrderProtocol*, MAX_SOCKETS> sockets;
     static size_t socket_count;
 
