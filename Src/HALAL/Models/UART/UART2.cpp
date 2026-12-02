@@ -10,7 +10,7 @@ extern "C" {
 
 void USART1_IRQHandler(void) {
     auto inst = ST_LIB::UARTDomain::uart_instances[0];
-    if (inst == nullptr) {
+    if (inst == nullptr) [[unlikely]] {
         PANIC("USART1 IRQ Handler called but instance is null");
         return;
     }
@@ -19,7 +19,7 @@ void USART1_IRQHandler(void) {
 
 void USART2_IRQHandler(void) {
     auto inst = ST_LIB::UARTDomain::uart_instances[1];
-    if (inst == nullptr) {
+    if (inst == nullptr) [[unlikely]] {
         PANIC("USART2 IRQ Handler called but instance is null");
         return;
     }
@@ -28,7 +28,7 @@ void USART2_IRQHandler(void) {
 
 void USART3_IRQHandler(void) {
     auto inst = ST_LIB::UARTDomain::uart_instances[2];
-    if (inst == nullptr) {
+    if (inst == nullptr) [[unlikely]] {
         PANIC("USART3 IRQ Handler called but instance is null");
         return;
     }
@@ -37,7 +37,7 @@ void USART3_IRQHandler(void) {
 
 void UART4_IRQHandler(void) {
     auto inst = ST_LIB::UARTDomain::uart_instances[3];
-    if (inst == nullptr) {
+    if (inst == nullptr) [[unlikely]] {
         PANIC("UART4 IRQ Handler called but instance is null");
         return;
     }
@@ -46,7 +46,7 @@ void UART4_IRQHandler(void) {
 
 void UART5_IRQHandler(void) {
     auto inst = ST_LIB::UARTDomain::uart_instances[4];
-    if (inst == nullptr) {
+    if (inst == nullptr) [[unlikely]] {
         PANIC("UART5 IRQ Handler called but instance is null");
         return;
     }
@@ -55,7 +55,7 @@ void UART5_IRQHandler(void) {
 
 void USART6_IRQHandler(void) {
     auto inst = ST_LIB::UARTDomain::uart_instances[5];
-    if (inst == nullptr) {
+    if (inst == nullptr) [[unlikely]] {
         PANIC("USART6 IRQ Handler called but instance is null");
         return;
     }
@@ -64,7 +64,7 @@ void USART6_IRQHandler(void) {
 
 void UART7_IRQHandler(void) {
     auto inst = ST_LIB::UARTDomain::uart_instances[6];
-    if (inst == nullptr) {
+    if (inst == nullptr) [[unlikely]] {
         PANIC("UART7 IRQ Handler called but instance is null");
         return;
     }
@@ -73,7 +73,7 @@ void UART7_IRQHandler(void) {
 
 void UART8_IRQHandler(void) {
     auto inst = ST_LIB::UARTDomain::uart_instances[7];
-    if (inst == nullptr) {
+    if (inst == nullptr) [[unlikely]] {
         PANIC("UART8 IRQ Handler called but instance is null");
         return;
     }
@@ -82,7 +82,7 @@ void UART8_IRQHandler(void) {
 
 void UART9_IRQHandler(void) {
     auto inst = ST_LIB::UARTDomain::uart_instances[8];
-    if (inst == nullptr) {
+    if (inst == nullptr) [[unlikely]] {
         PANIC("UART9 IRQ Handler called but instance is null");
         return;
     }
@@ -91,7 +91,7 @@ void UART9_IRQHandler(void) {
 
 void USART10_IRQHandler(void) {
     auto inst = ST_LIB::UARTDomain::uart_instances[9];
-    if (inst == nullptr) {
+    if (inst == nullptr) [[unlikely]] {
         PANIC("USART10 IRQ Handler called but instance is null");
         return;
     }
