@@ -9,7 +9,14 @@
 #include "ST-LIB_HIGH/Protections/Rules.hpp"
 #include "ST-LIB_HIGH/Protections/SampleSource.hpp"
 #include "StateMachine/StateMachine.hpp"
+#include "HALAL/Models/Packets/Order.hpp"
+#include "HALAL/Models/Packets/Packet.hpp"
 #include "TestAccess.hpp"
+
+const uint16_t MaxTypesPackets = 50;
+Packet* Packet::PacketPtrWarehouse[MaxTypesPackets] = {};
+const uint16_t MaxNumOrders = 50;
+Order* Order::OrderPtrWarehouse[MaxNumOrders] = {};
 
 namespace ST_LIB::TestPanicReporter {
 void set_fail_on_error(bool enabled);

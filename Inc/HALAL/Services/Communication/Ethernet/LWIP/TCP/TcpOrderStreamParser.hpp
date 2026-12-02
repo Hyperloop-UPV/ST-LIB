@@ -35,7 +35,7 @@ inline void process(OrderProtocol* protocol, IPV4& remote_ip, vector<uint8_t>& s
             }
         }
 
-        order->store_ip_order(remote_ip.string_address);
+        order->store_ip_order(remote_ip.string_address.c_str());
         Order::process_data(protocol, packet_ptr);
 
         const size_t consumed = order->get_size();
