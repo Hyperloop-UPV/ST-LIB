@@ -12,15 +12,14 @@
 
 class OrderProtocol; // Forward declaration for network socket interface
 
-extern const uint16_t MaxNumOrders; // Defined in user/ADJ-generated code
+extern const uint16_t MaxNumOrders; // Defined in user code
 
 class Order : public Packet {
 public:
     void (*callback)(void) = nullptr;
-    // Shared across all orders; points to the active socket's IP string buffer
     inline static const char* remote_ip = nullptr;
 
-    // Storage is defined in user/ADJ-generated code with size MaxNumOrders
+    // Defined in user code
     static Order* OrderPtrWarehouse[];
     inline static uint16_t count = 0;
 
@@ -36,7 +35,7 @@ public:
         }
     }
 
-    // Callback-less overload (no defaults on id/data to avoid ambiguity with the 4-arg ctor)
+    // Overload without callback
     Order(uint16_t id, void* data, size_t data_size = {}) : Packet(id, data, data_size) {
         if (count < MaxNumOrders) {
             OrderPtrWarehouse[count++] = this;

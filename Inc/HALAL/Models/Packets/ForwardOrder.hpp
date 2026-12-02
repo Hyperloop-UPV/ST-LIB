@@ -20,14 +20,14 @@ public:
 
     void parse(OrderProtocol* socket, uint8_t* data) {
         (void)socket;
-        // Lazily allocate once after LWIP init using PBUF_RAM to avoid holding a PBUF_POOL slot
+        // Allocate once after LWIP init
         if (packet == nullptr) {
             packet = pbuf_alloc(PBUF_TRANSPORT, order.get_size(), PBUF_RAM);
             if (packet == nullptr) {
                 return;
             }
         }
-        // Increment refcount so LWIP's pbuf_free() after send() keeps the buffer reusable
+        // Keep buffer alive after send() calls pbuf_free()
         pbuf_ref(packet);
         pbuf_take(packet, data, order.get_size());
         forwarding_socket.tx_packet_buffer.push(packet);

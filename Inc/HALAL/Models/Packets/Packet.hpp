@@ -19,7 +19,7 @@ protected:
     size_t data_size;
 
 public:
-    // Storage is defined in user/ADJ-generated code with size MaxTypesPackets
+    // Defined in user code
     static Packet* PacketPtrWarehouse[];
     inline static uint16_t count = 0;
 
@@ -34,7 +34,7 @@ public:
     template <class T>
     Packet(uint16_t id, T* data_struct) : Packet(id, static_cast<void*>(data_struct), sizeof(T)) {}
 
-    // Zero-copy: packet structs are contiguous with the 16-bit ID as the first field
+    // Zero-copy: ID is first field in data
     uint8_t* build() { return static_cast<uint8_t*>(data); }
 
     void parse(uint8_t* incoming_data) {
