@@ -503,19 +503,16 @@ struct UARTDomain {
         }
 
         /**
-         * @brief Sends a contiguous buffer of elements over UART.
-         *
-         * Accepts std:span, std:array, raw buffers...
+         * @brief Sends a contiguous buffer of bytes over UART.
          */
-        template <typename E, size_t S>
-        // Type trait to route char arrays to the previous send().
-        // This way we avoid sending the \0 terminator over UART.
-            requires(!std::is_same_v<std::remove_cv_t<E>, char>)
-        bool send(std::span<E, S> data, uint32_t timeout_ms = 100) {
+        bool send(const volatile void* data, std::size_t size, uint32_t timeout_ms = 100) {
+            if (data == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
+                return false;
+            }
             auto status = HAL_UART_Transmit(
                 &uart_instance.huart,
-                reinterpret_cast<const uint8_t*>(data.data()),
-                static_cast<uint16_t>(data.size_bytes()),
+                reinterpret_cast<const uint8_t*>(const_cast<const void*>(data)),
+                static_cast<uint16_t>(size),
                 timeout_ms
             );
             return check_status(status, true);
@@ -523,18 +520,20 @@ struct UARTDomain {
 
         /**
          * @brief Sends a single trivially copyable variable or struct over UART.
-         *
-         * Accepts primitives (char, uint8_t, float) and POD structs (excluding strings and spans).
+         * @tparam Accepts primitives, POD structs (excluding strings, pointers,
+         * and spans).
          */
         template <typename T>
             requires std::is_trivially_copyable_v<std::remove_volatile_t<T>> &&
-                     (!std::convertible_to<T, std::string_view>)      // Route to first send()
-                     && (!requires { std::span{std::declval<T>()}; }) // Route to sencon send()
+                     (!std::is_pointer_v<std::remove_cvref_t<T>>) &&
+                     (!std::is_null_pointer_v<std::remove_cvref_t<T>>) &&
+                     (!std::convertible_to<T, std::string_view>) // Route to first send()
+                     && (!requires { std::declval<T>().size_bytes(); })
         bool send(const T& data, uint32_t timeout_ms = 100) {
             using element_type = std::remove_volatile_t<T>;
             auto status = HAL_UART_Transmit(
                 &uart_instance.huart,
-                reinterpret_cast<const uint8_t*>(&data),
+                reinterpret_cast<const uint8_t*>(const_cast<const element_type*>(&data)),
                 static_cast<uint16_t>(sizeof(element_type)), // Calculates size of struct
                 timeout_ms
             );
@@ -542,16 +541,16 @@ struct UARTDomain {
         }
 
         /**
-         * @brief Receives a contiguous buffer of elements over UART.
-         *
-         * Accepts std::span.
+         * @brief Receives a contiguous buffer of bytes over UART.
          */
-        template <typename E, size_t S>
-        bool receive(std::span<E, S> data, uint32_t timeout_ms = 100) {
+        bool receive(volatile void* data, std::size_t size, uint32_t timeout_ms = 100) {
+            if (data == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
+                return false;
+            }
             auto status = HAL_UART_Receive(
                 &uart_instance.huart,
-                reinterpret_cast<uint8_t*>(data.data()),
-                static_cast<uint16_t>(data.size_bytes()),
+                reinterpret_cast<uint8_t*>(const_cast<void*>(data)),
+                static_cast<uint16_t>(size),
                 timeout_ms
             );
             return check_status(status, true);
@@ -559,11 +558,12 @@ struct UARTDomain {
 
         /**
          * @brief Receives a single trivially copyable variable or struct over UART.
-         *
-         * Accepts primitives (char, uint8_t, float) and POD structs (excluding spans).
+         * @tparam Accepts primitives and POD structs (excluding pointers and spans).
          */
         template <typename T>
             requires std::is_trivially_copyable_v<std::remove_volatile_t<T>> &&
+                     (!std::is_const_v<T>) && (!std::is_pointer_v<std::remove_cvref_t<T>>) &&
+                     (!std::is_null_pointer_v<std::remove_cvref_t<T>>) &&
                      (!requires { std::declval<T>().size_bytes(); })
         bool receive(T& data, uint32_t timeout_ms = 100) {
             using element_type = std::remove_volatile_t<T>;
@@ -598,11 +598,12 @@ struct UARTDomain {
         /**
          * @brief Sends a contiguous buffer over UART using DMA.
          */
-        template <typename E, size_t S>
-            requires(!std::is_same_v<std::remove_cv_t<E>, char>)
-        bool send_DMA(std::span<E, S> data, volatile bool* operation_flag = nullptr) {
+        bool send_DMA(const volatile void* data, std::size_t size, volatile bool* operation_flag = nullptr) {
             if (uart_instance.huart.hdmatx == nullptr) {
                 PANIC("send_DMA called but no TX DMA stream was configured");
+                return false;
+            }
+            if (data == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
                 return false;
             }
 
@@ -610,8 +611,8 @@ struct UARTDomain {
 
             auto status = HAL_UART_Transmit_DMA(
                 &uart_instance.huart,
-                reinterpret_cast<const uint8_t*>(data.data()),
-                static_cast<uint16_t>(data.size_bytes())
+                reinterpret_cast<const uint8_t*>(const_cast<const void*>(data)),
+                static_cast<uint16_t>(size)
             );
             return check_status(status);
         }
@@ -621,8 +622,10 @@ struct UARTDomain {
          */
         template <typename T>
             requires std::is_trivially_copyable_v<std::remove_volatile_t<T>> &&
-                     (!std::convertible_to<T, std::string_view>)      // Route to first send_DMA()
-                     && (!requires { std::span{std::declval<T>()}; }) // Route to second send_DMA()
+                     (!std::is_pointer_v<std::remove_cvref_t<T>>) &&
+                     (!std::is_null_pointer_v<std::remove_cvref_t<T>>) &&
+                     (!std::convertible_to<T, std::string_view>) // Route to first send_DMA()
+                     && (!requires { std::declval<T>().size_bytes(); })
         bool send_DMA(const T& data, volatile bool* operation_flag = nullptr) {
             if (uart_instance.huart.hdmatx == nullptr) {
                 PANIC("send_DMA called but no TX DMA stream was configured");
@@ -634,7 +637,7 @@ struct UARTDomain {
             using element_type = std::remove_volatile_t<T>;
             auto status = HAL_UART_Transmit_DMA(
                 &uart_instance.huart,
-                reinterpret_cast<const uint8_t*>(&data),
+                reinterpret_cast<const uint8_t*>(const_cast<const element_type*>(&data)),
                 static_cast<uint16_t>(sizeof(element_type))
             );
             return check_status(status);
@@ -643,18 +646,24 @@ struct UARTDomain {
         /**
          * @brief Receives a contiguous buffer over UART using DMA.
          */
-        template <typename E, size_t S>
-        bool receive_DMA(std::span<E, S> data, volatile bool* operation_flag = nullptr) {
+        bool receive_DMA(
+            volatile void* data,
+            std::size_t size,
+            volatile bool* operation_flag = nullptr
+        ) {
             if (uart_instance.huart.hdmarx == nullptr) {
                 PANIC("receive_DMA called but no RX DMA stream was configured");
+                return false;
+            }
+            if (data == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
                 return false;
             }
             uart_instance.circular_rx.is_active = false;
             uart_instance.rx_operation_flag = operation_flag;
             auto status = HAL_UART_Receive_DMA(
                 &uart_instance.huart,
-                reinterpret_cast<uint8_t*>(data.data()),
-                static_cast<uint16_t>(data.size_bytes())
+                reinterpret_cast<uint8_t*>(const_cast<void*>(data)),
+                static_cast<uint16_t>(size)
             );
             return check_status(status);
         }
@@ -664,6 +673,8 @@ struct UARTDomain {
          */
         template <typename T>
             requires std::is_trivially_copyable_v<std::remove_volatile_t<T>> &&
+                     (!std::is_const_v<T>) && (!std::is_pointer_v<std::remove_cvref_t<T>>) &&
+                     (!std::is_null_pointer_v<std::remove_cvref_t<T>>) &&
                      (!requires { std::declval<T>().size_bytes(); })
         bool receive_DMA(T& data, volatile bool* operation_flag = nullptr) {
             using element_type = std::remove_volatile_t<T>;
@@ -684,20 +695,23 @@ struct UARTDomain {
         // ===== Receive-To-Idle API =====
 
         /**
-         * @brief Receives a variable-length buffer until an IDLE line event occurs or buffer is
-         * full (blocking).
+         * @brief Receives a variable-length buffer until an IDLE line event occurs or buffer is full (blocking).
          */
-        template <typename E, size_t S>
         bool receive_until_idle(
-            std::span<E, S> data,
+            volatile void* data,
+            std::size_t size,
             std::size_t& bytes_received,
             uint32_t timeout_ms = 100
         ) {
+            if (data == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
+                bytes_received = 0;
+                return false;
+            }
             uint16_t rx_len = 0;
             auto status = HAL_UARTEx_ReceiveToIdle(
                 &uart_instance.huart,
-                reinterpret_cast<uint8_t*>(data.data()),
-                static_cast<uint16_t>(data.size_bytes()),
+                reinterpret_cast<uint8_t*>(const_cast<void*>(data)),
+                static_cast<uint16_t>(size),
                 &rx_len,
                 timeout_ms
             );
@@ -706,79 +720,52 @@ struct UARTDomain {
         }
 
         /**
-         * @brief Initiates non-blocking reception using DMA until an IDLE line event occurs or
-         * buffer is full.
+         * @brief Initiates non-blocking reception using DMA until an IDLE line event occurs or buffer is full.
          */
-        template <typename E, size_t S>
         bool receive_until_idle_DMA(
-            std::span<E, S> data,
+            volatile void* data,
+            std::size_t size,
             volatile bool* operation_flag = nullptr,
             volatile std::size_t* bytes_received = nullptr
         ) {
-            if (uart_instance.huart.hdmarx == nullptr) {
-                PANIC("receive_until_idle_DMA called but no RX DMA stream was configured");
-                return false;
-            }
-            uart_instance.circular_rx.is_active = false;
-            uart_instance.rx_operation_flag = nullptr;
-            uart_instance.rx_idle_flag = operation_flag;
-            uart_instance.rx_idle_size = bytes_received;
-            uart_instance.rx_idle_callback = nullptr;
-
-            auto status = HAL_UARTEx_ReceiveToIdle_DMA(
-                &uart_instance.huart,
-                reinterpret_cast<uint8_t*>(data.data()),
-                static_cast<uint16_t>(data.size_bytes())
+            return start_receive_until_idle_DMA(
+                data,
+                size,
+                operation_flag,
+                bytes_received,
+                nullptr
             );
-            return check_status(status);
         }
 
         /**
-         * @brief Initiates non-blocking reception using DMA with a completion callback called upon
-         * IDLE event or buffer full.
+         * @brief Initiates non-blocking reception using DMA but with a callback called upon IDLE event or buffer full.
          */
-        template <typename E, size_t S>
-        bool
-        receive_until_idle_DMA(std::span<E, S> data, void (*callback)(std::size_t bytes_received)) {
-            if (uart_instance.huart.hdmarx == nullptr) {
-                PANIC("receive_until_idle_DMA called but no RX DMA stream was configured");
-                return false;
-            }
-            uart_instance.circular_rx.is_active = false;
-            uart_instance.rx_operation_flag = nullptr;
-            uart_instance.rx_idle_flag = nullptr;
-            uart_instance.rx_idle_size = nullptr;
-            uart_instance.rx_idle_callback = callback;
-
-            auto status = HAL_UARTEx_ReceiveToIdle_DMA(
-                &uart_instance.huart,
-                reinterpret_cast<uint8_t*>(data.data()),
-                static_cast<uint16_t>(data.size_bytes())
-            );
-            return check_status(status);
+        bool receive_until_idle_DMA(
+            volatile void* data,
+            std::size_t size,
+            void (*callback)(std::size_t bytes_received)
+        ) {
+            return start_receive_until_idle_DMA(data, size, nullptr, nullptr, callback);
         }
 
         // ===== Circular DMA Reception API =====
 
         /**
-         * @brief Starts circular DMA reception into a user-provided buffer.
-         *        The buffer MUST reside in non-cached RAM (e.g. .ram_d1_nc).
-         *        DMA will continuously fill this buffer in the background in a circular fashion.
-         *
-         * @param buffer Contiguous memory span for the circular buffer.
-         * @return bool True if DMA reception started successfully, false otherwise.
+         * @brief Starts circular DMA reception into a buffer.
+                  Buffer MUST reside in non-cached RAM (e.g. .ram_d1_nc).
          */
-        template <typename E, size_t S> bool start_circular_receive(std::span<E, S> buffer) {
+        bool start_circular_receive(volatile void* buffer, std::size_t size) {
             if (uart_instance.huart.hdmarx == nullptr) {
                 PANIC("start_circular_receive called but no RX DMA stream was configured");
                 return false;
             }
-            if (buffer.empty()) {
+            if (buffer == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
                 return false;
             }
 
-            uart_instance.circular_rx.buffer = reinterpret_cast<uint8_t*>(buffer.data());
-            uart_instance.circular_rx.capacity = buffer.size_bytes();
+            uart_instance.circular_rx.buffer =
+                reinterpret_cast<uint8_t*>(const_cast<void*>(buffer));
+            uart_instance.circular_rx.capacity = size;
             uart_instance.circular_rx.read_index = 0;
             uart_instance.circular_rx.is_active = true;
             uart_instance.rx_operation_flag = nullptr;
@@ -837,16 +824,17 @@ struct UARTDomain {
         }
 
         /**
-         * @brief Reads multiple bytes from the circular buffer into a destination span without
-         * blocking.
-         *
-         * @param dest Span where read bytes will be stored.
-         * @return std::size_t Number of bytes actually read.
+         * @brief Clears DMA buffer until size and copies the value into the dest Buffer.
+         * 
+         * @return Number of bytes actually read.
          */
-        template <typename E, size_t S> std::size_t read(std::span<E, S> dest) {
+        std::size_t read(volatile void* dest, std::size_t size) {
+            if (dest == nullptr || size == 0) {
+                return 0;
+            }
             std::size_t avail = available();
-            std::size_t to_read = std::min(avail, dest.size_bytes());
-            uint8_t* out = reinterpret_cast<uint8_t*>(dest.data());
+            std::size_t to_read = std::min(avail, size);
+            volatile uint8_t* out = reinterpret_cast<volatile uint8_t*>(dest);
 
             for (std::size_t i = 0; i < to_read; ++i) {
                 out[i] = uart_instance.circular_rx.buffer[uart_instance.circular_rx.read_index];
@@ -859,8 +847,6 @@ struct UARTDomain {
 
         /**
          * @brief Peeks at the next byte in the circular buffer without advancing the read pointer.
-         *
-         * @return std::optional<uint8_t> The next byte, or std::nullopt if buffer is empty.
          */
         std::optional<uint8_t> peek() const {
             if (available() == 0) {
@@ -993,6 +979,34 @@ struct UARTDomain {
 
     private:
         Instance& uart_instance;
+
+        bool start_receive_until_idle_DMA(
+            volatile void* data,
+            std::size_t size,
+            volatile bool* operation_flag,
+            volatile std::size_t* bytes_received,
+            void (*callback)(std::size_t bytes_received)
+        ) {
+            if (uart_instance.huart.hdmarx == nullptr) {
+                PANIC("receive_until_idle_DMA called but no RX DMA stream was configured");
+                return false;
+            }
+            if (data == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
+                return false;
+            }
+            uart_instance.circular_rx.is_active = false;
+            uart_instance.rx_operation_flag = nullptr;
+            uart_instance.rx_idle_flag = operation_flag;
+            uart_instance.rx_idle_size = bytes_received;
+            uart_instance.rx_idle_callback = callback;
+
+            auto status = HAL_UARTEx_ReceiveToIdle_DMA(
+                &uart_instance.huart,
+                reinterpret_cast<uint8_t*>(const_cast<void*>(data)),
+                static_cast<uint16_t>(size)
+            );
+            return check_status(status);
+        }
 
         bool check_status(HAL_StatusTypeDef status, bool allow_timeout = false) {
             if (status == HAL_OK)
