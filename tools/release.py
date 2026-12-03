@@ -309,7 +309,7 @@ def build_changelog_entry(version: str, changesets: list[Changeset]) -> str:
             lines.append(f"- {item.summary}")
             if item.details:
                 for detail_line in item.details.splitlines():
-                    lines.append(f"  {detail_line}" if detail_line else "  ")
+                    lines.append(f"  {detail_line}".rstrip() if detail_line.strip() else "")
         lines.append("")
 
     return "\n".join(lines).rstrip()

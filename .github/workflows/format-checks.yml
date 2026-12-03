@@ -3,14 +3,6 @@ name: Format Checks
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - '**.cpp'
-      - '**.hpp'
-      - '**.c'
-      - '**.h'
-      - '.pre-commit-config.yaml'
-      - '.clang-format'
-      - '.github/workflows/format-checks.yml'
 
 jobs:
   format:
