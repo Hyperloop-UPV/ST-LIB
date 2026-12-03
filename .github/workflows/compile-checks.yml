@@ -3,13 +3,6 @@ name: Compile Checks
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - '**.cpp'
-      - '**.hpp'
-      - '**.c'
-      - '**.h'
-      - '**.py'
-      - 'CMakeLists.txt'
     branches:
       - development
 
