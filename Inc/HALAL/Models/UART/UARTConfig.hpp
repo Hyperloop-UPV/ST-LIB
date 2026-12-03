@@ -83,11 +83,12 @@ struct UARTConfigTypes {
         case WordLength::SIZE_9BIT:
             return UART_WORDLENGTH_9B;
         }
-        return UART_WORDLENGTH_8B;
+        std::unreachable();
     }
 
     static constexpr uint32_t translate_stop_bits(StopBits sb) {
         return (sb == StopBits::STOP_1) ? UART_STOPBITS_1 : UART_STOPBITS_2;
+        std::unreachable();
     }
 
     static constexpr uint32_t translate_parity(Parity p) {
@@ -99,7 +100,7 @@ struct UARTConfigTypes {
         case Parity::ODD:
             return UART_PARITY_ODD;
         }
-        return UART_PARITY_NONE;
+        std::unreachable();
     }
 
     static constexpr uint32_t translate_mode(Mode m) {
@@ -111,7 +112,7 @@ struct UARTConfigTypes {
         case Mode::TX_RX:
             return UART_MODE_TX_RX;
         }
-        return UART_MODE_TX_RX;
+        std::unreachable();
     }
 
     static constexpr uint32_t translate_oversampling(Oversampling ov) {
@@ -121,7 +122,7 @@ struct UARTConfigTypes {
         case Oversampling::BITS_16:
             return UART_OVERSAMPLING_16;
         }
-        return UART_OVERSAMPLING_16;
+        std::unreachable();
     }
 };
 

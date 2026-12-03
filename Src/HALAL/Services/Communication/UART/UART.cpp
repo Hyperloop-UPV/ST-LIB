@@ -113,7 +113,6 @@ bool UART::receive_polling(uint8_t id, span<uint8_t> data) {
     return true;
 }
 
-
 bool UART::has_next_packet(uint8_t id) {
     if (not UART::registered_uart.contains(id))
         return false; // TODO: Error handler
@@ -161,7 +160,6 @@ void UART::print_by_uart(char* ptr, int len) {
     span<uint8_t> data(reinterpret_cast<uint8_t*>(ptr), static_cast<size_t>(len));
     UART::transmit_polling(UART::printf_uart, data);
 }
-
 
 void UART::init(UART::Instance* uart) {
 

@@ -598,7 +598,11 @@ struct UARTDomain {
         /**
          * @brief Sends a contiguous buffer over UART using DMA.
          */
-        bool send_DMA(const volatile void* data, std::size_t size, volatile bool* operation_flag = nullptr) {
+        bool send_DMA(
+            const volatile void* data,
+            std::size_t size,
+            volatile bool* operation_flag = nullptr
+        ) {
             if (uart_instance.huart.hdmatx == nullptr) {
                 PANIC("send_DMA called but no TX DMA stream was configured");
                 return false;
@@ -695,7 +699,8 @@ struct UARTDomain {
         // ===== Receive-To-Idle API =====
 
         /**
-         * @brief Receives a variable-length buffer until an IDLE line event occurs or buffer is full (blocking).
+         * @brief Receives a variable-length buffer until an IDLE line event occurs or buffer is
+         * full (blocking).
          */
         bool receive_until_idle(
             volatile void* data,
@@ -720,7 +725,8 @@ struct UARTDomain {
         }
 
         /**
-         * @brief Initiates non-blocking reception using DMA until an IDLE line event occurs or buffer is full.
+         * @brief Initiates non-blocking reception using DMA until an IDLE line event occurs or
+         * buffer is full.
          */
         bool receive_until_idle_DMA(
             volatile void* data,
@@ -738,7 +744,8 @@ struct UARTDomain {
         }
 
         /**
-         * @brief Initiates non-blocking reception using DMA but with a callback called upon IDLE event or buffer full.
+         * @brief Initiates non-blocking reception using DMA but with a callback called upon IDLE
+         * event or buffer full.
          */
         bool receive_until_idle_DMA(
             volatile void* data,
@@ -825,7 +832,7 @@ struct UARTDomain {
 
         /**
          * @brief Clears DMA buffer until size and copies the value into the dest Buffer.
-         * 
+         *
          * @return Number of bytes actually read.
          */
         std::size_t read(volatile void* dest, std::size_t size) {
