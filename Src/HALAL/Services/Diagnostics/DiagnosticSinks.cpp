@@ -246,12 +246,12 @@ public:
             return delivered;
         } else {
             uint16_t msg_id = ST_LIB::MessageKindValues.val.INFO;
-            if (record.severity == Severity::FAULT) {
+            if (record.category == Category::RUNTIME_PANIC) {
+                msg_id = ST_LIB::MessageKindValues.val.PANIC;
+            } else if (record.severity == Severity::FAULT) {
                 msg_id = ST_LIB::MessageKindValues.val.FAULT;
             } else if (record.severity == Severity::WARNING) {
                 msg_id = ST_LIB::MessageKindValues.val.WARNING;
-            } else if (record.category == Category::RUNTIME_PANIC) {
-                msg_id = ST_LIB::MessageKindValues.val.PANIC;
             }
             char description[Config::formatted_message_capacity + 1]{};
             DiagnosticFormatter::describe(record, description, sizeof(description));
