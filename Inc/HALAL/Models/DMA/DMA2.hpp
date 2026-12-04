@@ -35,6 +35,16 @@ struct DMADomain {
         spi4,
         spi5,
         spi6,
+        usart1,
+        usart2,
+        usart3,
+        usart6,
+        usart10,
+        uart4,
+        uart5,
+        uart7,
+        uart8,
+        uart9,
         fmac,
         dfsdm_filter0,
         dfsdm_filter1,
@@ -203,6 +213,29 @@ struct DMADomain {
         );
     }
 
+    // Esto podría ser un template?
+    static consteval bool is_usart(Peripheral instance) {
+        return is_one_of(
+            instance,
+            Peripheral::usart1,
+            Peripheral::usart2,
+            Peripheral::usart3,
+            Peripheral::usart6,
+            Peripheral::usart10
+        );
+    }
+
+    static consteval bool is_uart(Peripheral instance) {
+        return is_one_of(
+            instance,
+            Peripheral::uart4,
+            Peripheral::uart5,
+            Peripheral::uart7,
+            Peripheral::uart8,
+            Peripheral::uart9
+        );
+    }
+
     static consteval bool is_i2c(Peripheral instance) {
         return is_one_of(
             instance,
@@ -280,6 +313,48 @@ struct DMADomain {
         if (instance == Peripheral::spi5 && i == 1)
             return DMA_REQUEST_SPI5_TX;
 
+        if (instance == Peripheral::usart1 && i == 0)
+            return DMA_REQUEST_USART1_RX;
+        if (instance == Peripheral::usart1 && i == 1)
+            return DMA_REQUEST_USART1_TX;
+        if (instance == Peripheral::usart2 && i == 0)
+            return DMA_REQUEST_USART2_RX;
+        if (instance == Peripheral::usart2 && i == 1)
+            return DMA_REQUEST_USART2_TX;
+        if (instance == Peripheral::usart3 && i == 0)
+            return DMA_REQUEST_USART3_RX;
+        if (instance == Peripheral::usart3 && i == 1)
+            return DMA_REQUEST_USART3_TX;
+        if (instance == Peripheral::usart6 && i == 0)
+            return DMA_REQUEST_USART6_RX;
+        if (instance == Peripheral::usart6 && i == 1)
+            return DMA_REQUEST_USART6_TX;
+        if (instance == Peripheral::usart10 && i == 0)
+            return DMA_REQUEST_USART10_RX;
+        if (instance == Peripheral::usart10 && i == 1)
+            return DMA_REQUEST_USART10_TX;
+
+        if (instance == Peripheral::uart4 && i == 0)
+            return DMA_REQUEST_UART4_RX;
+        if (instance == Peripheral::uart4 && i == 1)
+            return DMA_REQUEST_UART4_TX;
+        if (instance == Peripheral::uart5 && i == 0)
+            return DMA_REQUEST_UART5_RX;
+        if (instance == Peripheral::uart5 && i == 1)
+            return DMA_REQUEST_UART5_TX;
+        if (instance == Peripheral::uart7 && i == 0)
+            return DMA_REQUEST_UART7_RX;
+        if (instance == Peripheral::uart7 && i == 1)
+            return DMA_REQUEST_UART7_TX;
+        if (instance == Peripheral::uart8 && i == 0)
+            return DMA_REQUEST_UART8_RX;
+        if (instance == Peripheral::uart8 && i == 1)
+            return DMA_REQUEST_UART8_TX;
+        if (instance == Peripheral::uart9 && i == 0)
+            return DMA_REQUEST_UART9_RX;
+        if (instance == Peripheral::uart9 && i == 1)
+            return DMA_REQUEST_UART9_TX;
+
         if (instance == Peripheral::fmac && i == 0)
             return DMA_REQUEST_MEM2MEM;
         if (instance == Peripheral::fmac && i == 1)
@@ -303,12 +378,22 @@ struct DMADomain {
         return 0;
     }
 
+    static consteval bool is_tx_peripheral(Peripheral p) {
+        return is_i2c(p) || is_spi(p) || is_fmac(p) || is_uart(p) || is_usart(p);
+    }
+
     static consteval uint32_t get_Direction(Peripheral instance, uint8_t i) {
-        if ((is_fmac(instance) && i == 0) || instance == Peripheral::none) {
+        // MEMORTY TO MEMORY transmissions
+        if (instance == Peripheral::none || (is_fmac(instance) && i == 0)) {
             return DMA_MEMORY_TO_MEMORY;
-        } else if ((is_i2c(instance) && i == 1) || (is_spi(instance) && i == 1) || (is_fmac(instance) && i == 1)) {
+        }
+
+        // TX Transmissions: MEMORY TO PERIPH
+        if (i == 1 && is_tx_peripheral(instance)) {
             return DMA_MEMORY_TO_PERIPH;
         }
+
+        // RX Transmissions: PERIPH TO MEMORY
         return DMA_PERIPH_TO_MEMORY;
     }
 
@@ -327,7 +412,7 @@ struct DMADomain {
     }
 
     static consteval uint32_t get_PeriphDataAlignment(Peripheral instance, uint8_t i) {
-        if (is_spi(instance) || is_i2c(instance)) {
+        if (is_spi(instance) || is_i2c(instance) || is_usart(instance) || is_uart(instance)) {
             return DMA_PDATAALIGN_BYTE;
         } else if (is_none(instance) || (is_dfsdm(instance))) {
             return DMA_PDATAALIGN_WORD;
@@ -338,7 +423,7 @@ struct DMADomain {
     static consteval uint32_t get_MemDataAlignment(Peripheral instance, uint8_t i) {
         if (is_i2c(instance)) {
             return DMA_MDATAALIGN_WORD;
-        } else if (is_spi(instance)) {
+        } else if (is_spi(instance) || is_usart(instance) || is_uart(instance)) {
             return DMA_MDATAALIGN_BYTE;
         }
 
@@ -348,6 +433,11 @@ struct DMADomain {
     static consteval uint32_t get_Mode(Peripheral instance, uint8_t i) {
         if (is_spi(instance) || is_fmac(instance) || is_none(instance)) {
             return DMA_NORMAL;
+        }
+
+        if (is_usart(instance) || is_uart(instance)) {
+            // i == 0 is RX; i == 1 is TX
+            return (i == 0) ? DMA_CIRCULAR : DMA_NORMAL;
         }
 
         return DMA_CIRCULAR;
