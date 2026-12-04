@@ -19,14 +19,13 @@ protected:
     size_t data_size;
 
 public:
-    // Defined in user code
-    static Packet* PacketPtrWarehouse[];
+    static Packet* PacketPtrWarehouse[]; // You need to define the size with MaxTypesPackets in .cpp
     inline static uint16_t count = 0;
 
     Packet(uint16_t id = {}, void* data = nullptr, size_t data_size = {0})
         : id(id), data(data), data_size(data_size) {
         if (count < MaxTypesPackets) {
-            PacketPtrWarehouse[count++] = this; // Auto-registration
+            PacketPtrWarehouse[count++] = this;
         }
     }
 
@@ -34,8 +33,7 @@ public:
     template <class T>
     Packet(uint16_t id, T* data_struct) : Packet(id, static_cast<void*>(data_struct), sizeof(T)) {}
 
-    // Zero-copy: ID is first field in data
-    uint8_t* build() { return static_cast<uint8_t*>(data); }
+    uint8_t* build() { return static_cast<uint8_t*>(data); } // Zero-copy
 
     void parse(uint8_t* incoming_data) {
         if (data != nullptr && data_size > 0) {

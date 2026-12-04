@@ -44,7 +44,6 @@ inline void process(OrderProtocol* protocol, IPV4& remote_ip, vector<uint8_t>& s
         } else {
             parsed_bytes += sizeof(uint16_t);
         }
-        order->reset_for_receive();
     }
 
     if (parsed_bytes > 0) {
