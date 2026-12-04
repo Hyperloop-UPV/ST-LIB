@@ -55,10 +55,7 @@ ServerSocket::ServerSocket(IPV4 local_ip, uint32_t local_port)
         PANIC("Cannot bind server socket, error %d", (int16_t)error);
         return;
     }
-    if (std::find(OrderProtocol::sockets.begin(), OrderProtocol::sockets.end(), this) ==
-        OrderProtocol::sockets.end()) {
-        OrderProtocol::sockets.push_back(this);
-    }
+    OrderProtocol::add_socket(this);
 }
 
 ServerSocket::ServerSocket(
@@ -98,10 +95,7 @@ ServerSocket::ServerSocket(ServerSocket&& other)
         it->second = this;
     }
 
-    if (std::find(OrderProtocol::sockets.begin(), OrderProtocol::sockets.end(), this) ==
-        OrderProtocol::sockets.end()) {
-        OrderProtocol::sockets.push_back(this);
-    }
+    OrderProtocol::add_socket(this);
 }
 
 void ServerSocket::operator=(ServerSocket&& other) {
@@ -137,10 +131,7 @@ void ServerSocket::operator=(ServerSocket&& other) {
         it->second = this;
     }
 
-    if (std::find(OrderProtocol::sockets.begin(), OrderProtocol::sockets.end(), this) ==
-        OrderProtocol::sockets.end()) {
-        OrderProtocol::sockets.push_back(this);
-    }
+    OrderProtocol::add_socket(this);
 }
 
 void ServerSocket::clear_packet_queues() {
@@ -178,10 +169,7 @@ ServerSocket::~ServerSocket() {
         listening_sockets.erase(listener_it);
     }
 
-    auto it = std::find(OrderProtocol::sockets.begin(), OrderProtocol::sockets.end(), this);
-    if (it != OrderProtocol::sockets.end()) {
-        OrderProtocol::sockets.erase(it);
-    }
+    OrderProtocol::remove_socket(this);
 }
 
 ServerSocket::ServerSocket(EthernetNode local_node)
