@@ -125,6 +125,9 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef* huart) {
 
     for (auto* inst : uart_instances) {
         if (inst != nullptr && &inst->huart == huart) {
+            if (inst->circular_rx.is_active) {
+                inst->circular_rx.write_cycles = inst->circular_rx.write_cycles + 1;
+            }
             if (inst->rx_operation_flag != nullptr) {
                 *(inst->rx_operation_flag) = true;
                 inst->rx_operation_flag = nullptr;
