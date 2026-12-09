@@ -24,26 +24,15 @@ inline void process(OrderProtocol* protocol, IPV4& remote_ip, vector<uint8_t>& s
             continue;
         }
 
-        const size_t order_size = order->get_size();
-        if (order_size > 0) {
-            if (order_size < sizeof(uint16_t)) {
-                parsed_bytes += 1;
-                continue;
-            }
-            if (stream_buffer.size() - parsed_bytes < order_size) {
-                break;
-            }
+        const size_t frame_size = sizeof(uint16_t) + order->get_size();
+        if (stream_buffer.size() - parsed_bytes < frame_size) {
+            break;
         }
 
         order->store_ip_order(remote_ip.string_address.c_str());
         Order::process_data(protocol, packet_ptr);
 
-        const size_t consumed = order->get_size();
-        if (consumed > 0) {
-            parsed_bytes += consumed;
-        } else {
-            parsed_bytes += sizeof(uint16_t);
-        }
+        parsed_bytes += frame_size;
     }
 
     if (parsed_bytes > 0) {

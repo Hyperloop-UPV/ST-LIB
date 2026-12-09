@@ -37,7 +37,7 @@ public:
 
     void parse(uint8_t* incoming_data) {
         if (data != nullptr && data_size > 0) {
-            memcpy(data, incoming_data, data_size);
+            memcpy(data, incoming_data + sizeof(uint16_t), data_size);
         }
     }
 
