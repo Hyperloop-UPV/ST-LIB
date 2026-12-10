@@ -56,7 +56,7 @@ struct ProtectionDiagnosticPayload {
     Protections::RuleKind rule_kind{Protections::RuleKind::BELOW};
     Protections::RuleState state{Protections::RuleState::NORMAL};
     Protections::RuleEdge edge{Protections::RuleEdge::NONE};
-    Protections::SampleEncoding sample_encoding{Protections::SampleEncoding::SIGNED};
+    Protections::SampleEncoding sample_encoding{Protections::SampleEncoding::INT64};
     Protections::NumericValue observed_value{};
     Protections::NumericValue threshold_a{};
     Protections::NumericValue threshold_b{};
