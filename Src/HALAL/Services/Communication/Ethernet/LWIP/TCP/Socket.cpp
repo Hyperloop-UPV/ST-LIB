@@ -43,10 +43,7 @@ Socket::Socket(Socket&& other)
         it->second = this;
     }
 
-    if (std::find(OrderProtocol::sockets.begin(), OrderProtocol::sockets.end(), this) ==
-        OrderProtocol::sockets.end()) {
-        OrderProtocol::sockets.push_back(this);
-    }
+    OrderProtocol::add_socket(this);
 }
 
 void Socket::operator=(Socket&& other) {
@@ -89,10 +86,7 @@ void Socket::operator=(Socket&& other) {
         it->second = this;
     }
 
-    if (std::find(OrderProtocol::sockets.begin(), OrderProtocol::sockets.end(), this) ==
-        OrderProtocol::sockets.end()) {
-        OrderProtocol::sockets.push_back(this);
-    }
+    OrderProtocol::add_socket(this);
 }
 
 Socket::~Socket() {
@@ -106,10 +100,7 @@ Socket::~Socket() {
         }
     }
 
-    auto it = std::find(OrderProtocol::sockets.begin(), OrderProtocol::sockets.end(), this);
-    if (it != OrderProtocol::sockets.end()) {
-        OrderProtocol::sockets.erase(it);
-    }
+    OrderProtocol::remove_socket(this);
 }
 
 Socket::Socket(
@@ -159,10 +150,7 @@ Socket::Socket(
         pending_connection_reset = true;
     }
 
-    if (std::find(OrderProtocol::sockets.begin(), OrderProtocol::sockets.end(), this) ==
-        OrderProtocol::sockets.end()) {
-        OrderProtocol::sockets.push_back(this);
-    }
+    OrderProtocol::add_socket(this);
 }
 
 Socket::Socket(

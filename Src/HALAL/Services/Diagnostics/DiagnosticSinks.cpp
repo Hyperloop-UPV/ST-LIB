@@ -1,4 +1,7 @@
 #include "HALAL/Services/Diagnostics/Diagnostics.hpp"
+#include "ST-LIB_HIGH/Protections/ProtectionMessages.hpp"
+#include "ST-LIB_HIGH/Protections/ProtectionTypes.hpp"
+#include "ST-LIB_HIGH/Messages/Messages.hpp"
 
 #if defined(HAL_UART_MODULE_ENABLED) && !defined(SIM_ON)
 #include "HALAL/Services/Communication/UART/UART.hpp"
@@ -70,12 +73,10 @@ class DiagnosticTransportOrder final : public Order {
 public:
     static inline OrderProtocol* forward_target = nullptr;
     DiagnosticTransportOrder() {
-        Packet::packets[DIAGNOSTIC_FAULT_ORDER_ID] = this;
-        Packet::packets[DIAGNOSTIC_WARNING_ORDER_ID] = this;
-        Packet::packets[DIAGNOSTIC_OK_ORDER_ID] = this;
-        orders[DIAGNOSTIC_FAULT_ORDER_ID] = this;
-        orders[DIAGNOSTIC_WARNING_ORDER_ID] = this;
-        orders[DIAGNOSTIC_OK_ORDER_ID] = this;
+        if (Packet::count < MaxTypesPackets)
+            Packet::PacketPtrWarehouse[Packet::count++] = this;
+        if (Order::count < MaxNumOrders)
+            Order::OrderPtrWarehouse[Order::count++] = this;
     }
 
     void set_record(const DiagnosticRecord& record, const char* description) {
@@ -93,9 +94,9 @@ public:
         size = encoded_size();
     }
 
-    void set_callback(void (*callback)(void)) override { this->callback = callback; }
+    void set_callback(void (*callback)(void)) { this->callback = callback; }
 
-    void parse(OrderProtocol* socket, uint8_t* data) override {
+    void parse(OrderProtocol* socket, uint8_t* data) {
         (void)socket;
         if (data == nullptr)
             return;
@@ -125,7 +126,7 @@ public:
                sizeof(day) + sizeof(month) + sizeof(year);
     }
 
-    void process() override {
+    void process() {
         switch (id) {
         case DIAGNOSTIC_FAULT_ORDER_ID:
             Hub::publish_runtime_fault(message, false, 0, origin, "");
@@ -139,7 +140,7 @@ public:
         }
     }
 
-    uint8_t* build() override {
+    uint8_t* build() {
         auto bytes = span<byte>(buffer.data(), buffer.size());
         size_t offset = 0;
 
@@ -160,13 +161,13 @@ public:
         return reinterpret_cast<uint8_t*>(buffer.data());
     }
 
-    size_t get_size() override { return size; }
+    size_t get_size() { return size; }
 
     void reset_for_receive() { size = 0; }
 
-    uint16_t get_id() override { return id; }
+    uint16_t get_id() { return id; }
 
-    void set_pointer(size_t index, void* pointer) override {
+    void set_pointer(size_t index, void* pointer) {
         (void)index;
         (void)pointer;
     }
@@ -232,16 +233,30 @@ public:
     }
 
     bool publish(const DiagnosticRecord& record) override {
-        if (target_socket == nullptr) {
-            return false;
+        if (record.category == Category::PROTECTION_EVENT) {
+            auto package = ST_LIB::ProtectionPacket::make(
+                record.payload.protection.measurement_id,
+                record.payload.protection.rule_kind,
+                record.payload.protection.sample_encoding
+            );
+            bool delivered = ST_LIB::ProtectionPacket::tcp_client_send(
+                package,
+                &record.payload.protection.observed_value
+            );
+            return delivered;
+        } else {
+            uint16_t msg_id = ST_LIB::MessageKindValues.val.INFO;
+            if (record.category == Category::RUNTIME_PANIC) {
+                msg_id = ST_LIB::MessageKindValues.val.PANIC;
+            } else if (record.severity == Severity::FAULT) {
+                msg_id = ST_LIB::MessageKindValues.val.FAULT;
+            } else if (record.severity == Severity::WARNING) {
+                msg_id = ST_LIB::MessageKindValues.val.WARNING;
+            }
+            char description[Config::formatted_message_capacity + 1]{};
+            DiagnosticFormatter::describe(record, description, sizeof(description));
+            return ST_LIB::MessagePacket::create_message(msg_id, record.origin, description);
         }
-        char description[Config::formatted_message_capacity + 1]{};
-        DiagnosticFormatter::describe(record, description, sizeof(description));
-        transport_order.set_record(record, description);
-        transport_order.build();
-        bool delivered = target_socket->send_order(transport_order);
-        transport_order.reset_for_receive();
-        return delivered;
     }
 
 private:
@@ -260,7 +275,6 @@ void Runtime::install_default_sinks() {
 #if defined(HAL_UART_MODULE_ENABLED) && !defined(SIM_ON)
     (void)Hub::emplace_sink<UartDiagnosticSink>();
 #endif
-
     defaults_installed = true;
 }
 
