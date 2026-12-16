@@ -603,9 +603,7 @@ struct UARTDomain {
             huart.Instance->CR3 = 0U;
             huart.Instance->ICR = 0xFFFFFFFFU;
 
-            huart.Lock = HAL_UNLOCKED;
             huart.gState = HAL_UART_STATE_READY;
-            huart.RxState = HAL_UART_STATE_READY;
 
             return HAL_UART_Init(&huart) == HAL_OK;
         }
@@ -1110,7 +1108,6 @@ struct UARTDomain {
             if (HAL_UART_Init(&uart_instance.huart) != HAL_OK) {
                 uart_instance.huart.Init.BaudRate = prev_baud;
                 uart_instance.huart.Init.ClockPrescaler = prev_presc;
-                uart_instance.huart.gState = HAL_UART_STATE_READY;
                 (void)HAL_UART_Init(&uart_instance.huart);
                 return false;
             }
@@ -1445,7 +1442,6 @@ struct UARTDomain {
                 huart.Init.ClockPrescaler = *presc;
                 huart.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
 
-                huart.Lock = HAL_UNLOCKED;
                 huart.gState = HAL_UART_STATE_READY;
 
                 if (HAL_UART_Init(&huart) != HAL_OK) {
