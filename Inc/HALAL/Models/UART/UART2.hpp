@@ -1043,10 +1043,7 @@ struct UARTDomain {
 
         /** @brief Aborts active TX transfer. */
         bool abort_tx() {
-            {
-                ScopedIrqLock lock;
-                uart_instance.tx_operation_flag = nullptr;
-            }
+            uart_instance.tx_operation_flag = nullptr;
             return HAL_UART_AbortTransmit(&uart_instance.huart) == HAL_OK;
         }
 
