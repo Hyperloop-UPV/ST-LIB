@@ -1188,7 +1188,8 @@ struct UARTDomain {
                 cycles_after = uart_instance.circular_rx.write_cycles;
             } while (cycles_before != cycles_after || tc_before != tc_after);
 
-            const std::size_t write_idx = (remaining <= cap) ? (cap - remaining) % cap : 0U;
+            const std::size_t write_idx =
+                (remaining > 0U && remaining < cap) ? (cap - remaining) : 0U;
             const uint32_t effective_cycles = tc_before ? (cycles_before + 1U) : cycles_before;
 
             const uint32_t read_cycles = uart_instance.circular_rx.read_cycles;
