@@ -149,8 +149,9 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef* huart, uint16_t Size) {
 
     for (auto* inst : uart_instances) {
         if (inst != nullptr && &inst->huart == huart) {
+            const std::size_t bytes = static_cast<std::size_t>(Size) * inst->frame_bytes;
             if (inst->rx_idle_size != nullptr) {
-                *(inst->rx_idle_size) = Size;
+                *(inst->rx_idle_size) = bytes;
                 inst->rx_idle_size = nullptr;
             }
             if (inst->rx_idle_flag != nullptr) {
@@ -165,7 +166,7 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef* huart, uint16_t Size) {
             HAL_UART_AbortReceive(huart);
 
             if (cb != nullptr) {
-                cb(Size);
+                cb(bytes);
             }
             return;
         }
