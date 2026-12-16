@@ -16,8 +16,11 @@
 #include "HALAL/Models/DMA/DMA2.hpp"
 #include "HALAL/Models/UART/UARTConfig.hpp"
 
+#include <limits>
 #include <optional>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 
 extern "C" {
 void USART1_IRQHandler(void);
@@ -87,6 +90,13 @@ private:
           dma{dma_periph}, irqn{irq}, apb{bus}, rcc_en_bit{rcc_bit} {
     }
 };
+
+template <typename T>
+concept uart_scalar_or_struct =
+    std::is_trivially_copyable_v<std::remove_volatile_t<T>> &&
+    (!std::is_array_v<std::remove_cvref_t<T>>) && (!std::is_pointer_v<std::remove_cvref_t<T>>) &&
+    (!std::is_null_pointer_v<std::remove_cvref_t<T>>) &&
+    (!requires { std::declval<T>().size_bytes(); });
 
 } // namespace detail
 
@@ -307,6 +317,9 @@ struct UARTDomain {
     struct Device {
         using domain = UARTDomain;
 
+        static constexpr bool has_rx_dma = (dma_rx_stream != DMADomain::Stream::none);
+        static constexpr bool has_tx_dma = (dma_tx_stream != DMADomain::Stream::none);
+
         UARTPeripheral peripheral;
         UARTConfig config;
 
@@ -315,7 +328,7 @@ struct UARTDomain {
 
         DMADomain::DMA<dma_rx_stream, dma_tx_stream> dma_rx_tx;
 
-        /** @brief Validates UART pins, direction, and configuration at compile time. */
+        /** @brief Validates UART pins, direction, DMA mode, and configuration at compile time. */
         consteval Device(
             UARTPeripheral periph,
             GPIODomain::Pin tx,
@@ -325,6 +338,13 @@ struct UARTDomain {
             : peripheral{periph}, config{conf}, tx_gpio(make_gpio(tx, periph, PinDirection::TX)),
               rx_gpio(make_gpio(rx, periph, PinDirection::RX)), dma_rx_tx(periph.dma) {
             config.validate();
+
+            if (has_rx_dma && config.mode == UARTConfigTypes::Mode::TX) {
+                compile_error("RX DMA stream cannot be configured when UART mode is TX-only");
+            }
+            if (has_tx_dma && config.mode == UARTConfigTypes::Mode::RX) {
+                compile_error("TX DMA stream cannot be configured when UART mode is RX-only");
+            }
         }
 
         template <class Ctx> consteval std::size_t inscribe(Ctx& ctx) const {
@@ -336,13 +356,13 @@ struct UARTDomain {
 
             e.config = config;
 
-            if constexpr (dma_rx_stream != DMADomain::Stream::none) {
+            if constexpr (has_rx_dma) {
                 e.dma_rx_idx = ctx.template add<DMADomain>(dma_rx_tx.e[0], &dma_rx_tx);
             } else {
                 e.dma_rx_idx = std::nullopt;
             }
 
-            if constexpr (dma_tx_stream != DMADomain::Stream::none) {
+            if constexpr (has_tx_dma) {
                 e.dma_tx_idx = ctx.template add<DMADomain>(dma_rx_tx.e[1], &dma_rx_tx);
             } else {
                 e.dma_tx_idx = std::nullopt;
@@ -525,35 +545,49 @@ struct UARTDomain {
 
     static inline Instance* uart_instances[max_instances]{};
 
-    /**
-     * =========================================
-     *          Wrapper, public API
-     * =========================================
-     */
-
     template <auto& device_request> struct UARTWrapper {
+        static constexpr bool has_rx_dma = device_request.has_rx_dma;
+        static constexpr bool has_tx_dma = device_request.has_tx_dma;
+
         UARTWrapper(Instance& instance) : uart_instance{instance} {}
 
-        /**
-         * @brief Sends a text string over UART (excluding the \0 terminator).
-         *
-         * Accepts string literals, std::string_view, std::string, and const char*.
-         */
-        bool send(std::string_view str, uint32_t timeout_ms = 100) {
+        bool send(std::nullptr_t, uint32_t = 100) = delete;
+        bool send_DMA(std::nullptr_t, volatile bool* = nullptr) = delete;
+        template <typename T, std::size_t N>
+            requires std::same_as<T, const char>
+        bool send(T (&)[N], std::size_t) = delete;
+
+        /** @brief Sends a string_view or std::string over UART (blocking). */
+        template <typename StrT>
+            requires(!std::is_pointer_v<std::remove_cvref_t<StrT>>) &&
+                    (!std::is_array_v<std::remove_cvref_t<StrT>>) &&
+                    std::convertible_to<const StrT&, std::string_view>
+        bool send(const StrT& str, uint32_t timeout_ms = 100) {
+            const std::string_view sv{str};
+            if (!validate_transfer_size(sv.size())) {
+                return false;
+            }
             auto status = HAL_UART_Transmit(
                 &uart_instance.huart,
-                reinterpret_cast<const uint8_t*>(str.data()),
-                static_cast<uint16_t>(str.size()),
+                reinterpret_cast<const uint8_t*>(sv.data()),
+                static_cast<uint16_t>(sv.size()),
                 timeout_ms
             );
             return check_status(status, true);
         }
 
-        /**
-         * @brief Sends a contiguous buffer of bytes over UART.
-         */
+        /** @brief Sends a null-terminated C-string over UART with default 100 ms timeout. */
+        bool send(const char* str) {
+            if (str == nullptr) {
+                PANIC("UART send C-string pointer is null");
+                return false;
+            }
+            return send(std::string_view(str), 100U);
+        }
+
+        /** @brief Sends a contiguous byte buffer over UART (blocking). */
         bool send(const volatile void* data, std::size_t size, uint32_t timeout_ms = 100) {
-            if (data == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
+            if (!validate_transfer_size(size)) {
                 return false;
             }
             auto status = HAL_UART_Transmit(
@@ -565,33 +599,27 @@ struct UARTDomain {
             return check_status(status, true);
         }
 
-        /**
-         * @brief Sends a single trivially copyable variable or struct over UART.
-         * @tparam Accepts primitives, POD structs (excluding strings, pointers,
-         * and spans).
-         */
+        /** @brief Sends a trivially copyable value or struct over UART (blocking). */
         template <typename T>
-            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>> &&
-                     (!std::is_pointer_v<std::remove_cvref_t<T>>) &&
-                     (!std::is_null_pointer_v<std::remove_cvref_t<T>>) &&
-                     (!std::convertible_to<T, std::string_view>) // Route to first send()
-                     && (!requires { std::declval<T>().size_bytes(); })
+            requires detail::uart_scalar_or_struct<T> && (!std::convertible_to<T, std::string_view>)
         bool send(const T& data, uint32_t timeout_ms = 100) {
             using element_type = std::remove_volatile_t<T>;
+            static_assert(
+                sizeof(element_type) <= std::numeric_limits<uint16_t>::max(),
+                "UART data size exceeds maximum single transfer length"
+            );
             auto status = HAL_UART_Transmit(
                 &uart_instance.huart,
                 reinterpret_cast<const uint8_t*>(const_cast<const element_type*>(&data)),
-                static_cast<uint16_t>(sizeof(element_type)), // Calculates size of struct
+                static_cast<uint16_t>(sizeof(element_type)),
                 timeout_ms
             );
             return check_status(status, true);
         }
 
-        /**
-         * @brief Receives a contiguous buffer of bytes over UART.
-         */
+        /** @brief Receives a contiguous byte buffer over UART (blocking). */
         bool receive(volatile void* data, std::size_t size, uint32_t timeout_ms = 100) {
-            if (data == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
+            if (!validate_transfer_size(size)) {
                 return false;
             }
             auto status = HAL_UART_Receive(
@@ -603,17 +631,15 @@ struct UARTDomain {
             return check_status(status, true);
         }
 
-        /**
-         * @brief Receives a single trivially copyable variable or struct over UART.
-         * @tparam Accepts primitives and POD structs (excluding pointers and spans).
-         */
+        /** @brief Receives a trivially copyable value or struct over UART (blocking). */
         template <typename T>
-            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>> &&
-                     (!std::is_const_v<T>) && (!std::is_pointer_v<std::remove_cvref_t<T>>) &&
-                     (!std::is_null_pointer_v<std::remove_cvref_t<T>>) &&
-                     (!requires { std::declval<T>().size_bytes(); })
+            requires detail::uart_scalar_or_struct<T> && (!std::is_const_v<T>)
         bool receive(T& data, uint32_t timeout_ms = 100) {
             using element_type = std::remove_volatile_t<T>;
+            static_assert(
+                sizeof(element_type) <= std::numeric_limits<uint16_t>::max(),
+                "UART data size exceeds maximum single transfer length"
+            );
             auto status = HAL_UART_Receive(
                 &uart_instance.huart,
                 reinterpret_cast<uint8_t*>(const_cast<element_type*>(&data)),
@@ -623,17 +649,14 @@ struct UARTDomain {
             return check_status(status, true);
         }
 
-        /**
-         * @brief Sends a string over UART using DMA.
-         */
-        bool send_DMA(std::string_view str, volatile bool* operation_flag = nullptr) {
-            if (uart_instance.huart.hdmatx == nullptr) {
-                PANIC("send_DMA called but no TX DMA stream was configured");
+        /** @brief Sends a string over UART via DMA (DMA-accessible memory, not DTCMRAM). */
+        bool send_DMA(std::string_view str, volatile bool* operation_flag = nullptr)
+            requires(has_tx_dma)
+        {
+            if (!validate_transfer_size(str.size())) {
                 return false;
             }
-
             uart_instance.tx_operation_flag = operation_flag;
-
             auto status = HAL_UART_Transmit_DMA(
                 &uart_instance.huart,
                 reinterpret_cast<const uint8_t*>(str.data()),
@@ -642,24 +665,18 @@ struct UARTDomain {
             return check_status(status);
         }
 
-        /**
-         * @brief Sends a contiguous buffer over UART using DMA.
-         */
+        /** @brief Sends a byte buffer over UART via DMA (DMA-accessible memory, not DTCMRAM). */
         bool send_DMA(
             const volatile void* data,
             std::size_t size,
             volatile bool* operation_flag = nullptr
-        ) {
-            if (uart_instance.huart.hdmatx == nullptr) {
-                PANIC("send_DMA called but no TX DMA stream was configured");
+        )
+            requires(has_tx_dma)
+        {
+            if (!validate_transfer_size(size)) {
                 return false;
             }
-            if (data == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
-                return false;
-            }
-
             uart_instance.tx_operation_flag = operation_flag;
-
             auto status = HAL_UART_Transmit_DMA(
                 &uart_instance.huart,
                 reinterpret_cast<const uint8_t*>(const_cast<const void*>(data)),
@@ -668,24 +685,21 @@ struct UARTDomain {
             return check_status(status);
         }
 
-        /**
-         * @brief Sends a trivially copyable object over UART using DMA.
+        template <typename T>
+        bool send_DMA(const T&& data, volatile bool* operation_flag = nullptr) = delete;
+
+        /** @brief Sends a trivially copyable lvalue via DMA (DMA-accessible memory, not DTCMRAM).
          */
         template <typename T>
-            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>> &&
-                     (!std::is_pointer_v<std::remove_cvref_t<T>>) &&
-                     (!std::is_null_pointer_v<std::remove_cvref_t<T>>) &&
-                     (!std::convertible_to<T, std::string_view>) // Route to first send_DMA()
-                     && (!requires { std::declval<T>().size_bytes(); })
+            requires has_tx_dma && detail::uart_scalar_or_struct<T> &&
+                     (!std::convertible_to<T, std::string_view>)
         bool send_DMA(const T& data, volatile bool* operation_flag = nullptr) {
-            if (uart_instance.huart.hdmatx == nullptr) {
-                PANIC("send_DMA called but no TX DMA stream was configured");
-                return false;
-            }
-
-            uart_instance.tx_operation_flag = operation_flag;
-
             using element_type = std::remove_volatile_t<T>;
+            static_assert(
+                sizeof(element_type) <= std::numeric_limits<uint16_t>::max(),
+                "UART data size exceeds maximum single transfer length"
+            );
+            uart_instance.tx_operation_flag = operation_flag;
             auto status = HAL_UART_Transmit_DMA(
                 &uart_instance.huart,
                 reinterpret_cast<const uint8_t*>(const_cast<const element_type*>(&data)),
@@ -694,19 +708,12 @@ struct UARTDomain {
             return check_status(status);
         }
 
-        /**
-         * @brief Receives a contiguous buffer over UART using DMA.
-         */
-        bool receive_DMA(
-            volatile void* data,
-            std::size_t size,
-            volatile bool* operation_flag = nullptr
-        ) {
-            if (uart_instance.huart.hdmarx == nullptr) {
-                PANIC("receive_DMA called but no RX DMA stream was configured");
-                return false;
-            }
-            if (data == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
+        /** @brief Receives a byte buffer via Normal-mode DMA (DMA-accessible memory). */
+        bool
+        receive_DMA(volatile void* data, std::size_t size, volatile bool* operation_flag = nullptr)
+            requires(has_rx_dma)
+        {
+            if (!validate_transfer_size(size)) {
                 return false;
             }
             uart_instance.circular_rx.is_active = false;
@@ -719,20 +726,15 @@ struct UARTDomain {
             return check_status(status);
         }
 
-        /**
-         * @brief Receives a trivially copyable object over UART using DMA.
-         */
+        /** @brief Receives a trivially copyable lvalue via Normal-mode DMA. */
         template <typename T>
-            requires std::is_trivially_copyable_v<std::remove_volatile_t<T>> &&
-                     (!std::is_const_v<T>) && (!std::is_pointer_v<std::remove_cvref_t<T>>) &&
-                     (!std::is_null_pointer_v<std::remove_cvref_t<T>>) &&
-                     (!requires { std::declval<T>().size_bytes(); })
+            requires has_rx_dma && detail::uart_scalar_or_struct<T> && (!std::is_const_v<T>)
         bool receive_DMA(T& data, volatile bool* operation_flag = nullptr) {
             using element_type = std::remove_volatile_t<T>;
-            if (uart_instance.huart.hdmarx == nullptr) {
-                PANIC("receive_DMA called but no RX DMA stream was configured");
-                return false;
-            }
+            static_assert(
+                sizeof(element_type) <= std::numeric_limits<uint16_t>::max(),
+                "UART data size exceeds maximum single transfer length"
+            );
             uart_instance.circular_rx.is_active = false;
             uart_instance.rx_operation_flag = operation_flag;
             auto status = HAL_UART_Receive_DMA(
@@ -743,20 +745,15 @@ struct UARTDomain {
             return check_status(status);
         }
 
-        // ===== Receive-To-Idle API =====
-
-        /**
-         * @brief Receives a variable-length buffer until an IDLE line event occurs or buffer is
-         * full (blocking).
-         */
+        /** @brief Receives until an IDLE line event or buffer full (blocking). */
         bool receive_until_idle(
             volatile void* data,
             std::size_t size,
             std::size_t& bytes_received,
             uint32_t timeout_ms = 100
         ) {
-            if (data == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
-                bytes_received = 0;
+            bytes_received = 0;
+            if (!validate_transfer_size(size)) {
                 return false;
             }
             uint16_t rx_len = 0;
@@ -771,16 +768,15 @@ struct UARTDomain {
             return check_status(status);
         }
 
-        /**
-         * @brief Initiates non-blocking reception using DMA until an IDLE line event occurs or
-         * buffer is full.
-         */
+        /** @brief Receives via Normal-mode DMA until IDLE or buffer full (flag/size output). */
         bool receive_until_idle_DMA(
             volatile void* data,
             std::size_t size,
             volatile bool* operation_flag = nullptr,
             volatile std::size_t* bytes_received = nullptr
-        ) {
+        )
+            requires(has_rx_dma)
+        {
             return start_receive_until_idle_DMA(
                 data,
                 size,
@@ -790,30 +786,20 @@ struct UARTDomain {
             );
         }
 
-        /**
-         * @brief Initiates non-blocking reception using DMA but with a callback called upon IDLE
-         * event or buffer full.
-         */
-        bool receive_until_idle_DMA(
-            volatile void* data,
-            std::size_t size,
-            void (*callback)(std::size_t bytes_received)
-        ) {
-            return start_receive_until_idle_DMA(data, size, nullptr, nullptr, callback);
+        /** @brief Receives via Normal-mode DMA until IDLE or buffer full, invoking callback. */
+        template <typename CallbackT>
+            requires has_rx_dma && (!std::is_null_pointer_v<std::remove_cvref_t<CallbackT>>) &&
+                     std::convertible_to<CallbackT, void (*)(std::size_t)>
+        bool receive_until_idle_DMA(volatile void* data, std::size_t size, CallbackT callback) {
+            void (*cb_ptr)(std::size_t) = callback;
+            return start_receive_until_idle_DMA(data, size, nullptr, nullptr, cb_ptr);
         }
 
-        // ===== Circular DMA Reception API =====
-
-        /**
-         * @brief Starts circular DMA reception into a buffer.
-                  Buffer MUST reside in non-cached RAM (e.g. .ram_d1_nc).
-         */
-        bool start_circular_receive(volatile void* buffer, std::size_t size) {
-            if (uart_instance.huart.hdmarx == nullptr) {
-                PANIC("start_circular_receive called but no RX DMA stream was configured");
-                return false;
-            }
-            if (buffer == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
+        /** @brief Starts circular DMA RX into a non-cached ring buffer (e.g. D1_NC_BSS). */
+        bool start_circular_receive(volatile void* buffer, std::size_t size)
+            requires(has_rx_dma)
+        {
+            if (!validate_transfer_size(size)) {
                 return false;
             }
 
@@ -838,43 +824,43 @@ struct UARTDomain {
             return check_status(status);
         }
 
-        /**
-         * @brief Checks if circular DMA reception is currently active.
-         */
-        bool is_circular_rx_active() const { return uart_instance.circular_rx.is_active; }
+        /** @brief Returns whether circular DMA reception is active. */
+        bool is_circular_rx_active() const
+            requires(has_rx_dma)
+        {
+            return uart_instance.circular_rx.is_active;
+        }
 
-        /**
-         * @brief Checks if the circular RX buffer has experienced an overrun (DMA overwrote unread
-         * bytes).
-         */
-        bool has_circular_overrun() const {
+        /** @brief Returns true if unread bytes were overwritten in the circular buffer. */
+        bool has_circular_overrun() const
+            requires(has_rx_dma)
+        {
             if (uart_instance.circular_rx.overrun) {
                 return true;
             }
-            std::size_t cap = uart_instance.circular_rx.capacity;
-            if (!uart_instance.circular_rx.is_active || uart_instance.huart.hdmarx == nullptr ||
-                cap == 0) {
+            if (!uart_instance.circular_rx.is_active) {
                 return false;
             }
+            std::size_t cap = uart_instance.circular_rx.capacity;
             auto [total_written, total_read] = circular_counters();
             return (total_written > total_read) && ((total_written - total_read) > cap);
         }
 
-        /**
-         * @brief Clears the circular RX buffer overrun flag.
-         */
-        void clear_circular_overrun() { uart_instance.circular_rx.overrun = false; }
+        /** @brief Clears the circular RX overrun flag. */
+        void clear_circular_overrun()
+            requires(has_rx_dma)
+        {
+            uart_instance.circular_rx.overrun = false;
+        }
 
-        /**
-         * @brief Returns the number of unread bytes currently available in the circular buffer.
-         */
-        std::size_t available() const {
-            std::size_t cap = uart_instance.circular_rx.capacity;
-            if (!uart_instance.circular_rx.is_active || uart_instance.huart.hdmarx == nullptr ||
-                cap == 0) {
+        /** @brief Returns the number of unread bytes available in the circular buffer. */
+        std::size_t available() const
+            requires(has_rx_dma)
+        {
+            if (!uart_instance.circular_rx.is_active) {
                 return 0;
             }
-
+            std::size_t cap = uart_instance.circular_rx.capacity;
             auto [total_written, total_read] = circular_counters();
             if (total_written <= total_read) {
                 return 0;
@@ -883,19 +869,11 @@ struct UARTDomain {
             return static_cast<std::size_t>(std::min<uint64_t>(total_written - total_read, cap));
         }
 
-        /**
-         * @brief Reads a single byte from the circular buffer without blocking.
-         *
-         * @return std::optional<uint8_t> The byte read, or std::nullopt if no bytes available.
-         */
-        std::optional<uint8_t> read_byte() {
-            std::size_t cap = uart_instance.circular_rx.capacity;
-            if (!uart_instance.circular_rx.is_active || uart_instance.huart.hdmarx == nullptr ||
-                cap == 0) {
-                return std::nullopt;
-            }
-
-            if (sync_circular_unread() == 0) {
+        /** @brief Reads one byte from the circular buffer without blocking. */
+        std::optional<uint8_t> read_byte()
+            requires(has_rx_dma)
+        {
+            if (!uart_instance.circular_rx.is_active || sync_circular_unread() == 0) {
                 return std::nullopt;
             }
 
@@ -904,15 +882,11 @@ struct UARTDomain {
             return byte;
         }
 
-        /**
-         * @brief Clears DMA buffer until size and copies the value into the dest Buffer.
-         *
-         * @return Number of bytes actually read.
-         */
-        std::size_t read(volatile void* dest, std::size_t size) {
-            std::size_t cap = uart_instance.circular_rx.capacity;
-            if (dest == nullptr || size == 0 || !uart_instance.circular_rx.is_active ||
-                uart_instance.huart.hdmarx == nullptr || cap == 0) {
+        /** @brief Reads up to size unread bytes from the circular buffer into dest. */
+        std::size_t read(volatile void* dest, std::size_t size)
+            requires(has_rx_dma)
+        {
+            if (dest == nullptr || size == 0 || !uart_instance.circular_rx.is_active) {
                 return 0;
             }
 
@@ -928,16 +902,15 @@ struct UARTDomain {
             return to_read;
         }
 
-        /**
-         * @brief Peeks at the next byte in the circular buffer without advancing the read pointer.
-         */
-        std::optional<uint8_t> peek() const {
-            std::size_t cap = uart_instance.circular_rx.capacity;
-            if (!uart_instance.circular_rx.is_active || uart_instance.huart.hdmarx == nullptr ||
-                cap == 0) {
+        /** @brief Returns the next unread circular byte without consuming it. */
+        std::optional<uint8_t> peek() const
+            requires(has_rx_dma)
+        {
+            if (!uart_instance.circular_rx.is_active) {
                 return std::nullopt;
             }
 
+            std::size_t cap = uart_instance.circular_rx.capacity;
             auto [total_written, total_read] = circular_counters();
             if (total_written <= total_read) {
                 return std::nullopt;
@@ -949,29 +922,21 @@ struct UARTDomain {
             return uart_instance.circular_rx.buffer[idx];
         }
 
-        /**
-         * @brief Stops circular DMA reception.
-         */
-        bool stop_circular_receive() {
+        /** @brief Stops circular DMA reception. */
+        bool stop_circular_receive()
+            requires(has_rx_dma)
+        {
             uart_instance.circular_rx.is_active = false;
             return abort_rx();
         }
 
-        // ===== Control methods =====
-
-        /**
-         * @brief Checks if a transmission is in progress.
-         */
+        /** @brief Returns true if a transmission is currently active. */
         bool is_tx_busy() const { return uart_instance.huart.gState != HAL_UART_STATE_READY; }
 
-        /**
-         * @brief Checks if a reception is in progress.
-         */
+        /** @brief Returns true if a reception is currently active. */
         bool is_rx_busy() const { return uart_instance.huart.RxState != HAL_UART_STATE_READY; }
 
-        /**
-         * @brief Aborts both transmission and reception.
-         */
+        /** @brief Aborts active TX and RX transfers. */
         bool abort() {
             uart_instance.circular_rx.is_active = false;
             uart_instance.tx_operation_flag = nullptr;
@@ -982,17 +947,13 @@ struct UARTDomain {
             return HAL_UART_Abort(&uart_instance.huart) == HAL_OK;
         }
 
-        /**
-         * @brief Aborts ongoing transmission.
-         */
+        /** @brief Aborts active TX transfer. */
         bool abort_tx() {
             uart_instance.tx_operation_flag = nullptr;
             return HAL_UART_AbortTransmit(&uart_instance.huart) == HAL_OK;
         }
 
-        /**
-         * @brief Aborts ongoing reception.
-         */
+        /** @brief Aborts active RX transfer. */
         bool abort_rx() {
             uart_instance.circular_rx.is_active = false;
             uart_instance.rx_operation_flag = nullptr;
@@ -1002,39 +963,25 @@ struct UARTDomain {
             return HAL_UART_AbortReceive(&uart_instance.huart) == HAL_OK;
         }
 
-        /**
-         * @brief Aborts ongoing operations and resets the peripheral.
-         */
+        /** @brief Aborts active transfers and resets the UART peripheral. */
         void abort_and_recover() { uart_instance.recover(); }
 
-        /**
-         * @brief Checks if an operation was aborted since last reset.
-         */
+        /** @brief Returns true if an operation was aborted since last clear. */
         bool was_aborted() const { return uart_instance.was_aborted; }
 
-        /**
-         * @brief Clears the abort flag.
-         */
+        /** @brief Clears the abort flag. */
         void clear_abort_flag() { uart_instance.was_aborted = false; }
 
-        /**
-         * @brief Gets the total error count for this UART instance.
-         */
+        /** @brief Returns total recorded UART/DMA errors. */
         uint32_t get_error_count() const { return uart_instance.errors.total; }
 
-        /**
-         * @brief Gets the detailed breakdown of error counters.
-         */
+        /** @brief Returns detailed error counters. */
         const ErrorCounters& get_errors() const { return uart_instance.errors; }
 
-        /**
-         * @brief Gets the last raw HAL error code.
-         */
+        /** @brief Returns the last raw HAL UART error bitmask. */
         uint32_t get_last_error_code() const { return uart_instance.last_error_code; }
 
-        /**
-         * @brief Gets individual hardware error counts.
-         */
+        /** @brief Individual hardware and DMA error counters. */
         uint32_t get_overrun_errors() const { return uart_instance.errors.overrun; }
         uint32_t get_framing_errors() const { return uart_instance.errors.framing; }
         uint32_t get_parity_errors() const { return uart_instance.errors.parity; }
@@ -1042,9 +989,7 @@ struct UARTDomain {
         uint32_t get_dma_errors() const { return uart_instance.errors.dma; }
         uint32_t get_timeout_errors() const { return uart_instance.errors.receiver_timeout; }
 
-        /**
-         * @brief Resets all error counters to zero.
-         */
+        /** @brief Resets all error counters and last error code. */
         void reset_errors() {
             uart_instance.errors = ErrorCounters{};
             uart_instance.last_error_code = HAL_UART_ERROR_NONE;
@@ -1078,22 +1023,35 @@ struct UARTDomain {
             return true;
         }
 
-        /**
-         * @brief Changes the UART baud rate dynamically using strong-typed BaudRate enum.
-         */
+        /** @brief Changes baud rate dynamically using BaudRate enum. */
         bool set_baud_rate(UARTConfigTypes::BaudRate baud) {
             return set_baud_rate(static_cast<uint32_t>(baud));
         }
 
-        /**
-         * @brief Gets current configured baud rate in bits per second.
-         */
+        /** @brief Returns the active baud rate in bits per second. */
         uint32_t get_baud_rate() const { return uart_instance.huart.Init.BaudRate; }
 
     private:
         Instance& uart_instance;
 
-        std::pair<uint64_t, uint64_t> circular_counters() const {
+        bool validate_transfer_size(std::size_t size) const {
+            if (size == 0U) {
+                return false;
+            }
+            if (size > std::numeric_limits<uint16_t>::max()) {
+                PANIC(
+                    "UART transfer size (%u) exceeds maximum (%u)",
+                    static_cast<unsigned>(size),
+                    static_cast<unsigned>(std::numeric_limits<uint16_t>::max())
+                );
+                return false;
+            }
+            return true;
+        }
+
+        std::pair<uint64_t, uint64_t> circular_counters() const
+            requires(has_rx_dma)
+        {
             std::size_t cap = uart_instance.circular_rx.capacity;
             uint32_t cycles_before = 0;
             uint32_t cycles_after = 0;
@@ -1112,7 +1070,9 @@ struct UARTDomain {
             return {total_written, total_read};
         }
 
-        std::size_t sync_circular_unread() {
+        std::size_t sync_circular_unread()
+            requires(has_rx_dma)
+        {
             std::size_t cap = uart_instance.circular_rx.capacity;
             auto [total_written, total_read] = circular_counters();
             if (total_written <= total_read) {
@@ -1131,7 +1091,9 @@ struct UARTDomain {
             return static_cast<std::size_t>(unread);
         }
 
-        void advance_circular_read(std::size_t count) {
+        void advance_circular_read(std::size_t count)
+            requires(has_rx_dma)
+        {
             std::size_t cap = uart_instance.circular_rx.capacity;
             std::size_t next_idx = uart_instance.circular_rx.read_index + count;
             if (next_idx >= cap) {
@@ -1148,12 +1110,10 @@ struct UARTDomain {
             volatile bool* operation_flag,
             volatile std::size_t* bytes_received,
             void (*callback)(std::size_t bytes_received)
-        ) {
-            if (uart_instance.huart.hdmarx == nullptr) {
-                PANIC("receive_until_idle_DMA called but no RX DMA stream was configured");
-                return false;
-            }
-            if (data == nullptr || size == 0 || size > std::numeric_limits<uint16_t>::max()) {
+        )
+            requires(has_rx_dma)
+        {
+            if (!validate_transfer_size(size)) {
                 return false;
             }
             uart_instance.circular_rx.is_active = false;
@@ -1175,7 +1135,6 @@ struct UARTDomain {
                 return true;
             if (status == HAL_BUSY)
                 return false;
-            // If blocksing send/receive time out they dont PANIC
             if (allow_timeout && status == HAL_TIMEOUT)
                 return false;
             PANIC("UART error status: %u", static_cast<uint8_t>(status));
