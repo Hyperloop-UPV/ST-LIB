@@ -441,23 +441,32 @@ struct UARTDomain {
     template <std::size_t N> struct Init;
     template <auto& device_request> struct UARTWrapper;
 
-    /**
-     * @brief Detailed breakdown of UART hardware and DMA errors.
-     */
+    /** @brief Breakdown of UART hardware and DMA error counters. */
     struct ErrorCounters {
-        uint32_t total{0};            /**< Total error incidences recorded */
-        uint32_t parity{0};           /**< Parity errors (PE) */
-        uint32_t noise{0};            /**< Noise detection errors (NE / NF) */
-        uint32_t framing{0};          /**< Framing errors (FE) */
-        uint32_t overrun{0};          /**< Receiver overrun errors (ORE) */
-        uint32_t dma{0};              /**< DMA transfer errors */
-        uint32_t receiver_timeout{0}; /**< Receiver timeout errors (RTO) */
+        uint32_t total{0};
+        uint32_t parity{0};
+        uint32_t noise{0};
+        uint32_t framing{0};
+        uint32_t overrun{0};
+        uint32_t dma{0};
+        uint32_t receiver_timeout{0};
     };
 
-    /**
-     * @brief Run-time UART object.
-     */
+    struct ScopedIrqLock {
+#ifndef SIM_ON
+        uint32_t primask;
+        ScopedIrqLock() : primask(__get_PRIMASK()) { __disable_irq(); }
+        ~ScopedIrqLock() { __set_PRIMASK(primask); }
+#else
+        ScopedIrqLock() = default;
+        ~ScopedIrqLock() = default;
+#endif
+        ScopedIrqLock(const ScopedIrqLock&) = delete;
+        ScopedIrqLock& operator=(const ScopedIrqLock&) = delete;
+    };
+
     struct Instance {
+        friend struct UARTDomain;
         template <std::size_t> friend struct Init;
         template <auto&> friend struct UARTWrapper;
 
@@ -480,7 +489,30 @@ struct UARTDomain {
         UART_HandleTypeDef huart{};
         uint8_t frame_bytes{1};
 
-        ErrorCounters errors{};
+        struct VolatileErrorCounters {
+            volatile uint32_t total{0};
+            volatile uint32_t parity{0};
+            volatile uint32_t noise{0};
+            volatile uint32_t framing{0};
+            volatile uint32_t overrun{0};
+            volatile uint32_t dma{0};
+            volatile uint32_t receiver_timeout{0};
+
+            void reset() {
+                total = 0;
+                parity = 0;
+                noise = 0;
+                framing = 0;
+                overrun = 0;
+                dma = 0;
+                receiver_timeout = 0;
+            }
+
+            ErrorCounters snapshot() const {
+                return {total, parity, noise, framing, overrun, dma, receiver_timeout};
+            }
+        } errors{};
+
         volatile uint32_t last_error_code{HAL_UART_ERROR_NONE};
         volatile bool was_aborted{false};
 
@@ -500,28 +532,7 @@ struct UARTDomain {
             volatile bool is_active{false};
         } circular_rx{};
 
-        bool recover(uint32_t error_code = HAL_UART_ERROR_NONE) {
-            HAL_UART_Abort(&huart);
-
-            // Record incidence breakdown
-            errors.total++;
-            last_error_code = error_code;
-
-            if (error_code & HAL_UART_ERROR_PE)
-                errors.parity++;
-            if (error_code & HAL_UART_ERROR_NE)
-                errors.noise++;
-            if (error_code & HAL_UART_ERROR_FE)
-                errors.framing++;
-            if (error_code & HAL_UART_ERROR_ORE)
-                errors.overrun++;
-            if (error_code & HAL_UART_ERROR_DMA)
-                errors.dma++;
-            if (error_code & HAL_UART_ERROR_RTO)
-                errors.receiver_timeout++;
-
-            was_aborted = true;
-            tx_operation_flag = nullptr;
+        void clear_rx_state() {
             rx_operation_flag = nullptr;
             rx_idle_flag = nullptr;
             rx_idle_size = nullptr;
@@ -530,22 +541,96 @@ struct UARTDomain {
             circular_rx.read_index = 0;
             circular_rx.write_cycles = 0;
             circular_rx.read_cycles = 0;
+        }
 
-            // Turn off
-            auto status = HAL_UART_DeInit(&huart);
-            if (status != HAL_OK)
-                return false;
+        void handle_error_isr(uint32_t error_code) {
+            errors.total = errors.total + 1U;
+            last_error_code = error_code;
 
-            // Turn on again
-            status = HAL_UART_Init(&huart);
-            if (status != HAL_OK)
-                return false;
+            if (error_code & HAL_UART_ERROR_PE)
+                errors.parity = errors.parity + 1U;
+            if (error_code & HAL_UART_ERROR_NE)
+                errors.noise = errors.noise + 1U;
+            if (error_code & HAL_UART_ERROR_FE)
+                errors.framing = errors.framing + 1U;
+            if (error_code & HAL_UART_ERROR_ORE)
+                errors.overrun = errors.overrun + 1U;
+            if (error_code & HAL_UART_ERROR_DMA)
+                errors.dma = errors.dma + 1U;
+            if (error_code & HAL_UART_ERROR_RTO)
+                errors.receiver_timeout = errors.receiver_timeout + 1U;
 
-            return true;
+            was_aborted = true;
+            clear_rx_state();
+
+            CLEAR_BIT(huart.Instance->CR3, USART_CR3_DMAR);
+            if (huart.hdmarx != nullptr && huart.hdmarx->State == HAL_DMA_STATE_BUSY) {
+                huart.hdmarx->XferAbortCallback = nullptr;
+                (void)HAL_DMA_Abort_IT(huart.hdmarx);
+            }
+
+            if (error_code & HAL_UART_ERROR_DMA) {
+                tx_operation_flag = nullptr;
+                CLEAR_BIT(huart.Instance->CR3, USART_CR3_DMAT);
+                if (huart.hdmatx != nullptr && huart.hdmatx->State == HAL_DMA_STATE_BUSY) {
+                    huart.hdmatx->XferAbortCallback = nullptr;
+                    (void)HAL_DMA_Abort_IT(huart.hdmatx);
+                }
+                huart.gState = HAL_UART_STATE_READY;
+            }
+
+            __HAL_UART_CLEAR_FLAG(
+                &huart,
+                UART_CLEAR_OREF | UART_CLEAR_NEF | UART_CLEAR_PEF | UART_CLEAR_FEF | UART_CLEAR_RTOF
+            );
+            __HAL_UART_SEND_REQ(&huart, UART_RXDATA_FLUSH_REQUEST);
+            huart.RxState = HAL_UART_STATE_READY;
+            huart.ReceptionType = HAL_UART_RECEPTION_STANDARD;
+        }
+
+        bool recover() {
+            {
+                ScopedIrqLock lock;
+                tx_operation_flag = nullptr;
+                clear_rx_state();
+            }
+
+            (void)HAL_UART_Abort(&huart);
+            was_aborted = true;
+
+            __HAL_UART_DISABLE(&huart);
+            huart.Instance->CR1 = 0U;
+            huart.Instance->CR2 = 0U;
+            huart.Instance->CR3 = 0U;
+            huart.Instance->ICR = 0xFFFFFFFFU;
+
+            huart.Lock = HAL_UNLOCKED;
+            huart.gState = HAL_UART_STATE_READY;
+            huart.RxState = HAL_UART_STATE_READY;
+
+            return HAL_UART_Init(&huart) == HAL_OK;
         }
     };
 
     static inline Instance* uart_instances[max_instances]{};
+
+    static inline void dispatch_irq(std::size_t idx, const char* name) {
+        auto* inst = uart_instances[idx];
+        if (inst == nullptr) [[unlikely]] {
+            PANIC("%s IRQ Handler called but instance is null", name);
+            return;
+        }
+        HAL_UART_IRQHandler(&inst->huart);
+    }
+
+    static inline Instance* find_instance(const UART_HandleTypeDef* huart) {
+        for (auto* inst : uart_instances) {
+            if (inst != nullptr && &inst->huart == huart) {
+                return inst;
+            }
+        }
+        return nullptr;
+    }
 
     template <auto& device_request> struct UARTWrapper {
         static constexpr bool has_rx_dma = device_request.has_rx_dma;
@@ -952,33 +1037,34 @@ struct UARTDomain {
 
         /** @brief Aborts active TX and RX transfers. */
         bool abort() {
-            uart_instance.circular_rx.is_active = false;
-            uart_instance.tx_operation_flag = nullptr;
-            uart_instance.rx_operation_flag = nullptr;
-            uart_instance.rx_idle_flag = nullptr;
-            uart_instance.rx_idle_size = nullptr;
-            uart_instance.rx_idle_callback = nullptr;
+            {
+                ScopedIrqLock lock;
+                uart_instance.tx_operation_flag = nullptr;
+                uart_instance.clear_rx_state();
+            }
             return HAL_UART_Abort(&uart_instance.huart) == HAL_OK;
         }
 
         /** @brief Aborts active TX transfer. */
         bool abort_tx() {
-            uart_instance.tx_operation_flag = nullptr;
+            {
+                ScopedIrqLock lock;
+                uart_instance.tx_operation_flag = nullptr;
+            }
             return HAL_UART_AbortTransmit(&uart_instance.huart) == HAL_OK;
         }
 
         /** @brief Aborts active RX transfer. */
         bool abort_rx() {
-            uart_instance.circular_rx.is_active = false;
-            uart_instance.rx_operation_flag = nullptr;
-            uart_instance.rx_idle_flag = nullptr;
-            uart_instance.rx_idle_size = nullptr;
-            uart_instance.rx_idle_callback = nullptr;
+            {
+                ScopedIrqLock lock;
+                uart_instance.clear_rx_state();
+            }
             return HAL_UART_AbortReceive(&uart_instance.huart) == HAL_OK;
         }
 
         /** @brief Aborts active transfers and resets the UART peripheral. */
-        void abort_and_recover() { uart_instance.recover(); }
+        bool abort_and_recover() { return uart_instance.recover(); }
 
         /** @brief Returns true if an operation was aborted since last clear. */
         bool was_aborted() const { return uart_instance.was_aborted; }
@@ -989,8 +1075,11 @@ struct UARTDomain {
         /** @brief Returns total recorded UART/DMA errors. */
         uint32_t get_error_count() const { return uart_instance.errors.total; }
 
-        /** @brief Returns detailed error counters. */
-        const ErrorCounters& get_errors() const { return uart_instance.errors; }
+        /** @brief Returns a coherent snapshot of all hardware and DMA error counters. */
+        ErrorCounters get_errors() const {
+            ScopedIrqLock lock;
+            return uart_instance.errors.snapshot();
+        }
 
         /** @brief Returns the last raw HAL UART error bitmask. */
         uint32_t get_last_error_code() const { return uart_instance.last_error_code; }
@@ -1003,9 +1092,10 @@ struct UARTDomain {
         uint32_t get_dma_errors() const { return uart_instance.errors.dma; }
         uint32_t get_timeout_errors() const { return uart_instance.errors.receiver_timeout; }
 
-        /** @brief Resets all error counters and last error code. */
+        /** @brief Resets all error counters and last error code atomically. */
         void reset_errors() {
-            uart_instance.errors = ErrorCounters{};
+            ScopedIrqLock lock;
+            uart_instance.errors.reset();
             uart_instance.last_error_code = HAL_UART_ERROR_NONE;
         }
 
@@ -1304,21 +1394,14 @@ struct UARTDomain {
                 auto& inst = instances[i];
 
                 inst.huart = {};
-                inst.errors = ErrorCounters{};
+                inst.errors.reset();
                 inst.last_error_code = HAL_UART_ERROR_NONE;
                 inst.was_aborted = false;
                 inst.tx_operation_flag = nullptr;
-                inst.rx_operation_flag = nullptr;
-                inst.rx_idle_flag = nullptr;
-                inst.rx_idle_size = nullptr;
-                inst.rx_idle_callback = nullptr;
+                inst.clear_rx_state();
                 inst.circular_rx.buffer = nullptr;
                 inst.circular_rx.capacity = 0;
-                inst.circular_rx.read_index = 0;
-                inst.circular_rx.write_cycles = 0;
-                inst.circular_rx.read_cycles = 0;
                 inst.circular_rx.buffer_overflow = false;
-                inst.circular_rx.is_active = false;
 
                 const bool is_9bit_np =
                     (e.config.word_length == UARTConfigTypes::WordLength::SIZE_9BIT) &&
