@@ -16,6 +16,7 @@
 #include "HALAL/Models/DMA/DMA2.hpp"
 #include "HALAL/Models/UART/UARTConfig.hpp"
 
+#include <atomic>
 #include <limits>
 #include <optional>
 #include <string_view>
@@ -490,14 +491,14 @@ struct UARTDomain {
         void (*rx_idle_callback)(std::size_t){nullptr};
 
         struct CircularRxState {
-            uint8_t* buffer{nullptr};
+            volatile uint8_t* buffer{nullptr};
             std::size_t capacity{0};
             volatile std::size_t read_index{0};
             volatile uint32_t write_cycles{0};
             volatile uint32_t read_cycles{0};
-            volatile bool overrun{false};
+            volatile bool buffer_overflow{false};
             volatile bool is_active{false};
-        } circular_rx;
+        } circular_rx{};
 
         bool recover(uint32_t error_code = HAL_UART_ERROR_NONE) {
             HAL_UART_Abort(&huart);
@@ -789,13 +790,12 @@ struct UARTDomain {
             }
 
             clear_stale_rx_errors();
-            uart_instance.circular_rx.buffer =
-                reinterpret_cast<uint8_t*>(const_cast<void*>(buffer));
+            uart_instance.circular_rx.buffer = reinterpret_cast<volatile uint8_t*>(buffer);
             uart_instance.circular_rx.capacity = size;
             uart_instance.circular_rx.read_index = 0;
             uart_instance.circular_rx.write_cycles = 0;
             uart_instance.circular_rx.read_cycles = 0;
-            uart_instance.circular_rx.overrun = false;
+            uart_instance.circular_rx.buffer_overflow = false;
             uart_instance.circular_rx.is_active = true;
             uart_instance.rx_operation_flag = nullptr;
 
@@ -825,25 +825,27 @@ struct UARTDomain {
         }
 
         /** @brief Returns true if unread bytes were overwritten in the circular buffer. */
-        bool has_circular_overrun() const
+        bool has_circular_buffer_overflow() const
             requires(has_rx_dma && !is_9bit_no_parity)
         {
-            if (uart_instance.circular_rx.overrun) {
+            if (uart_instance.circular_rx.buffer_overflow) {
                 return true;
             }
             if (!uart_instance.circular_rx.is_active) {
                 return false;
             }
-            std::size_t cap = uart_instance.circular_rx.capacity;
-            auto [total_written, total_read] = circular_counters();
-            return (total_written > total_read) && ((total_written - total_read) > cap);
+            return circular_snapshot().unread >
+                   static_cast<int64_t>(uart_instance.circular_rx.capacity);
         }
 
-        /** @brief Clears the circular RX overrun flag. */
-        void clear_circular_overrun()
+        /** @brief Resynchronizes the read cursor if needed and clears the overflow flag. */
+        void clear_circular_buffer_overflow()
             requires(has_rx_dma && !is_9bit_no_parity)
         {
-            uart_instance.circular_rx.overrun = false;
+            if (uart_instance.circular_rx.is_active) {
+                (void)sync_circular_unread();
+            }
+            uart_instance.circular_rx.buffer_overflow = false;
         }
 
         /** @brief Returns the number of unread bytes available in the circular buffer. */
@@ -853,13 +855,14 @@ struct UARTDomain {
             if (!uart_instance.circular_rx.is_active) {
                 return 0;
             }
-            std::size_t cap = uart_instance.circular_rx.capacity;
-            auto [total_written, total_read] = circular_counters();
-            if (total_written <= total_read) {
+            const auto snap = circular_snapshot();
+            if (snap.unread <= 0) {
                 return 0;
             }
-
-            return static_cast<std::size_t>(std::min<uint64_t>(total_written - total_read, cap));
+            return static_cast<std::size_t>(std::min<uint64_t>(
+                static_cast<uint64_t>(snap.unread),
+                uart_instance.circular_rx.capacity
+            ));
         }
 
         /** @brief Reads one byte from the circular buffer without blocking. */
@@ -870,6 +873,7 @@ struct UARTDomain {
                 return std::nullopt;
             }
 
+            std::atomic_signal_fence(std::memory_order_acquire);
             uint8_t byte = uart_instance.circular_rx.buffer[uart_instance.circular_rx.read_index];
             advance_circular_read(1);
             return byte;
@@ -879,19 +883,36 @@ struct UARTDomain {
         std::size_t read(volatile void* dest, std::size_t size)
             requires(has_rx_dma && !is_9bit_no_parity)
         {
-            if (dest == nullptr || size == 0 || !uart_instance.circular_rx.is_active) {
+            if (size == 0 || !uart_instance.circular_rx.is_active) {
+                return 0;
+            }
+            if (dest == nullptr) {
+                PANIC("UART circular read destination is null");
                 return 0;
             }
 
-            std::size_t avail = sync_circular_unread();
-            std::size_t to_read = std::min(avail, size);
-            volatile uint8_t* out = reinterpret_cast<volatile uint8_t*>(dest);
-
-            for (std::size_t i = 0; i < to_read; ++i) {
-                out[i] = uart_instance.circular_rx.buffer[uart_instance.circular_rx.read_index];
-                advance_circular_read(1);
+            const std::size_t avail = sync_circular_unread();
+            const std::size_t to_read = std::min(avail, size);
+            if (to_read == 0) {
+                return 0;
             }
 
+            std::atomic_signal_fence(std::memory_order_acquire);
+            const std::size_t cap = uart_instance.circular_rx.capacity;
+            const std::size_t start = uart_instance.circular_rx.read_index;
+            volatile uint8_t* out = reinterpret_cast<volatile uint8_t*>(dest);
+            volatile uint8_t* src = uart_instance.circular_rx.buffer;
+
+            const std::size_t first_chunk = std::min(to_read, cap - start);
+            for (std::size_t i = 0; i < first_chunk; ++i) {
+                out[i] = src[start + i];
+            }
+            const std::size_t second_chunk = to_read - first_chunk;
+            for (std::size_t i = 0; i < second_chunk; ++i) {
+                out[first_chunk + i] = src[i];
+            }
+
+            advance_circular_read(to_read);
             return to_read;
         }
 
@@ -903,15 +924,16 @@ struct UARTDomain {
                 return std::nullopt;
             }
 
-            std::size_t cap = uart_instance.circular_rx.capacity;
-            auto [total_written, total_read] = circular_counters();
-            if (total_written <= total_read) {
+            const auto snap = circular_snapshot();
+            if (snap.unread <= 0) {
                 return std::nullopt;
             }
 
-            uint64_t unread = total_written - total_read;
-            std::size_t idx = (unread > cap) ? static_cast<std::size_t>((total_written - cap) % cap)
-                                             : uart_instance.circular_rx.read_index;
+            std::atomic_signal_fence(std::memory_order_acquire);
+            const std::size_t cap = uart_instance.circular_rx.capacity;
+            const std::size_t idx = (snap.unread > static_cast<int64_t>(cap))
+                                        ? snap.write_idx
+                                        : uart_instance.circular_rx.read_index;
             return uart_instance.circular_rx.buffer[idx];
         }
 
@@ -919,7 +941,6 @@ struct UARTDomain {
         bool stop_circular_receive()
             requires(has_rx_dma)
         {
-            uart_instance.circular_rx.is_active = false;
             return abort_rx();
         }
 
@@ -1063,46 +1084,66 @@ struct UARTDomain {
             return true;
         }
 
-        std::pair<uint64_t, uint64_t> circular_counters() const
+        struct CircularSnapshot {
+            int64_t unread{0};
+            std::size_t write_idx{0};
+            uint32_t write_cycles{0};
+        };
+
+        static bool is_dma_tc_flag_set(DMA_HandleTypeDef* hdma) {
+            return __HAL_DMA_GET_FLAG(hdma, __HAL_DMA_GET_TC_FLAG_INDEX(hdma)) != 0U;
+        }
+
+        CircularSnapshot circular_snapshot() const
             requires(has_rx_dma && !is_9bit_no_parity)
         {
-            std::size_t cap = uart_instance.circular_rx.capacity;
+            const std::size_t cap = uart_instance.circular_rx.capacity;
             uint32_t cycles_before = 0;
             uint32_t cycles_after = 0;
+            bool tc_before = false;
+            bool tc_after = false;
             std::size_t remaining = 0;
             do {
                 cycles_before = uart_instance.circular_rx.write_cycles;
+                tc_before = is_dma_tc_flag_set(uart_instance.huart.hdmarx);
                 remaining = __HAL_DMA_GET_COUNTER(uart_instance.huart.hdmarx);
+                tc_after = is_dma_tc_flag_set(uart_instance.huart.hdmarx);
                 cycles_after = uart_instance.circular_rx.write_cycles;
-            } while (cycles_before != cycles_after);
+            } while (cycles_before != cycles_after || tc_before != tc_after);
 
-            std::size_t write_idx = (remaining <= cap) ? (cap - remaining) % cap : 0;
-            uint64_t total_written = static_cast<uint64_t>(cycles_before) * cap + write_idx;
-            uint64_t total_read =
-                static_cast<uint64_t>(uart_instance.circular_rx.read_cycles) * cap +
-                uart_instance.circular_rx.read_index;
-            return {total_written, total_read};
+            const std::size_t write_idx = (remaining <= cap) ? (cap - remaining) % cap : 0U;
+            const uint32_t effective_cycles = tc_before ? (cycles_before + 1U) : cycles_before;
+
+            const uint32_t read_cycles = uart_instance.circular_rx.read_cycles;
+            const std::size_t read_idx = uart_instance.circular_rx.read_index;
+            const int32_t delta_cycles = static_cast<int32_t>(effective_cycles - read_cycles);
+            const int64_t unread = static_cast<int64_t>(delta_cycles) * static_cast<int64_t>(cap) +
+                                   static_cast<int64_t>(write_idx) - static_cast<int64_t>(read_idx);
+
+            return CircularSnapshot{
+                .unread = unread,
+                .write_idx = write_idx,
+                .write_cycles = effective_cycles,
+            };
         }
 
         std::size_t sync_circular_unread()
             requires(has_rx_dma && !is_9bit_no_parity)
         {
-            std::size_t cap = uart_instance.circular_rx.capacity;
-            auto [total_written, total_read] = circular_counters();
-            if (total_written <= total_read) {
+            const std::size_t cap = uart_instance.circular_rx.capacity;
+            const auto snap = circular_snapshot();
+            if (snap.unread <= 0) {
                 return 0;
             }
 
-            uint64_t unread = total_written - total_read;
-            if (unread > cap) {
-                uart_instance.circular_rx.overrun = true;
-                uint64_t resync_pos = total_written - cap;
-                uart_instance.circular_rx.read_cycles = static_cast<uint32_t>(resync_pos / cap);
-                uart_instance.circular_rx.read_index = static_cast<std::size_t>(resync_pos % cap);
+            if (snap.unread > static_cast<int64_t>(cap)) {
+                uart_instance.circular_rx.buffer_overflow = true;
+                uart_instance.circular_rx.read_cycles = snap.write_cycles - 1U;
+                uart_instance.circular_rx.read_index = snap.write_idx;
                 return cap;
             }
 
-            return static_cast<std::size_t>(unread);
+            return static_cast<std::size_t>(snap.unread);
         }
 
         void advance_circular_read(std::size_t count)
@@ -1271,6 +1312,13 @@ struct UARTDomain {
                 inst.rx_idle_flag = nullptr;
                 inst.rx_idle_size = nullptr;
                 inst.rx_idle_callback = nullptr;
+                inst.circular_rx.buffer = nullptr;
+                inst.circular_rx.capacity = 0;
+                inst.circular_rx.read_index = 0;
+                inst.circular_rx.write_cycles = 0;
+                inst.circular_rx.read_cycles = 0;
+                inst.circular_rx.buffer_overflow = false;
+                inst.circular_rx.is_active = false;
 
                 const bool is_9bit_np =
                     (e.config.word_length == UARTConfigTypes::WordLength::SIZE_9BIT) &&
