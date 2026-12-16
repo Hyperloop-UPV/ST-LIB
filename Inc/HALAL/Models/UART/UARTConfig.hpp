@@ -63,15 +63,21 @@ struct UARTConfigTypes {
               oversampling(ov) {}
 
         constexpr void validate() const {
-            uint32_t br = static_cast<uint32_t>(baud_rate);
-            uint32_t max_baud_rate = 17000000;
-            if (br == 0 || br > max_baud_rate) {
-                compile_error("UART BaudRate must be between 1 and 17.000.000");
+            constexpr uint32_t kDefaultPclkHz = 137'500'000U;
+            constexpr uint64_t kMaxDivisor = 256ULL * 0xFFFFULL;
+
+            const uint32_t br = static_cast<uint32_t>(baud_rate);
+            const bool over8 = (oversampling == Oversampling::BITS_8);
+            const uint32_t max_baud_rate = kDefaultPclkHz / (over8 ? 8U : 16U);
+            const uint32_t min_baud_rate =
+                static_cast<uint32_t>((over8 ? 2ULL : 1ULL) * kDefaultPclkHz / kMaxDivisor + 1ULL);
+
+            if (br < min_baud_rate || br > max_baud_rate) {
+                compile_error("UART BaudRate is outside hardware limits for 137.5 MHz PCLK");
             }
         }
     };
 
-    // Translation from strong typed enums to HAL defines
     static constexpr uint32_t translate_baud_rate(BaudRate br) { return static_cast<uint32_t>(br); }
 
     static constexpr uint32_t translate_word_length(WordLength wl) {
@@ -88,7 +94,6 @@ struct UARTConfigTypes {
 
     static constexpr uint32_t translate_stop_bits(StopBits sb) {
         return (sb == StopBits::STOP_1) ? UART_STOPBITS_1 : UART_STOPBITS_2;
-        std::unreachable();
     }
 
     static constexpr uint32_t translate_parity(Parity p) {
