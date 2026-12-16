@@ -16,6 +16,7 @@
 #include "HALAL/Models/DMA/DMA2.hpp"
 #include "HALAL/Models/UART/UARTConfig.hpp"
 
+#include <optional>
 #include <string_view>
 
 extern "C" {
@@ -353,7 +354,64 @@ struct UARTDomain {
 
     static constexpr std::size_t max_instances{10};
 
+    static inline std::optional<uint32_t>
+    select_prescaler(APBBus apb, uint32_t baud, uint32_t oversampling) {
+        if (baud == 0U) {
+            return std::nullopt;
+        }
+
+        const uint32_t pclk =
+            (apb == APBBus::APB2) ? HAL_RCC_GetPCLK2Freq() : HAL_RCC_GetPCLK1Freq();
+
+        static constexpr std::array<uint16_t, 12> kPrescalerDivs{
+            1,
+            2,
+            4,
+            6,
+            8,
+            10,
+            12,
+            16,
+            32,
+            64,
+            128,
+            256,
+        };
+
+        const uint64_t scaled_clk =
+            (oversampling == UART_OVERSAMPLING_8) ? (2ULL * pclk) : (1ULL * pclk);
+
+        constexpr uint64_t min_usartdiv = 16;
+        constexpr uint64_t max_usartdiv = 0xFFFF;
+
+        for (uint32_t i = 0; i < kPrescalerDivs.size(); ++i) {
+            const uint64_t clk_pres = scaled_clk / kPrescalerDivs[i];
+            const uint64_t usartdiv = (clk_pres + (baud / 2U)) / baud;
+
+            if (usartdiv < min_usartdiv) {
+                return std::nullopt;
+            }
+            if (usartdiv <= max_usartdiv) {
+                return i;
+            }
+        }
+
+        return std::nullopt;
+    }
+
     static inline void enable_uart_clock(const UARTPeripheral& peripheral) {
+        RCC_PeriphCLKInitTypeDef periph_clk_init{};
+        if (peripheral.apb == APBBus::APB2) {
+            periph_clk_init.PeriphClockSelection = RCC_PERIPHCLK_USART16910;
+            periph_clk_init.Usart16ClockSelection = RCC_USART16910CLKSOURCE_D2PCLK2;
+        } else {
+            periph_clk_init.PeriphClockSelection = RCC_PERIPHCLK_USART234578;
+            periph_clk_init.Usart234578ClockSelection = RCC_USART234578CLKSOURCE_D2PCLK1;
+        }
+        if (HAL_RCCEx_PeriphCLKConfig(&periph_clk_init) != HAL_OK) {
+            PANIC("Unable to configure UART kernel clock");
+        }
+
         volatile uint32_t& enr = (peripheral.apb == APBBus::APB2) ? RCC->APB2ENR : RCC->APB1LENR;
         enr = enr | peripheral.rcc_en_bit;
         [[maybe_unused]] volatile uint32_t tmpreg = enr & peripheral.rcc_en_bit;
@@ -465,7 +523,7 @@ struct UARTDomain {
         }
     };
 
-    static inline Instance* uart_instances[max_instances];
+    static inline Instance* uart_instances[max_instances]{};
 
     /**
      * =========================================
@@ -992,13 +1050,32 @@ struct UARTDomain {
             uart_instance.last_error_code = HAL_UART_ERROR_NONE;
         }
 
-        /**
-         * @brief Changes the UART baud rate dynamically at runtime.
-         */
+        /** @brief Changes baud rate dynamically, preserving previous settings on failure. */
         bool set_baud_rate(uint32_t baud) {
+            auto presc = select_prescaler(
+                device_request.peripheral.apb,
+                baud,
+                uart_instance.huart.Init.OverSampling
+            );
+            if (!presc.has_value()) {
+                return false;
+            }
+
+            const uint32_t prev_baud = uart_instance.huart.Init.BaudRate;
+            const uint32_t prev_presc = uart_instance.huart.Init.ClockPrescaler;
+
             abort();
             uart_instance.huart.Init.BaudRate = baud;
-            return check_status(HAL_UART_Init(&uart_instance.huart));
+            uart_instance.huart.Init.ClockPrescaler = *presc;
+
+            if (HAL_UART_Init(&uart_instance.huart) != HAL_OK) {
+                uart_instance.huart.Init.BaudRate = prev_baud;
+                uart_instance.huart.Init.ClockPrescaler = prev_presc;
+                uart_instance.huart.gState = HAL_UART_STATE_READY;
+                (void)HAL_UART_Init(&uart_instance.huart);
+                return false;
+            }
+            return true;
         }
 
         /**
@@ -1130,60 +1207,70 @@ struct UARTDomain {
         init(std::span<const Config, N> cfgs, std::span<DMADomain::Instance> dma_peripherals) {
             for (std::size_t i = 0; i < N; ++i) {
                 const auto& e = cfgs[i];
+                auto& inst = instances[i];
 
-                instances[i].errors = ErrorCounters{};
-                instances[i].last_error_code = HAL_UART_ERROR_NONE;
-                instances[i].was_aborted = false;
-                instances[i].tx_operation_flag = nullptr;
-                instances[i].rx_operation_flag = nullptr;
-                instances[i].rx_idle_flag = nullptr;
-                instances[i].rx_idle_size = nullptr;
-                instances[i].rx_idle_callback = nullptr;
+                inst.huart = {};
+                inst.errors = ErrorCounters{};
+                inst.last_error_code = HAL_UART_ERROR_NONE;
+                inst.was_aborted = false;
+                inst.tx_operation_flag = nullptr;
+                inst.rx_operation_flag = nullptr;
+                inst.rx_idle_flag = nullptr;
+                inst.rx_idle_size = nullptr;
+                inst.rx_idle_callback = nullptr;
 
                 enable_uart_clock(e.peripheral);
 
-                auto& huart = instances[i].huart;
+                auto& huart = inst.huart;
                 huart.Instance = e.peripheral.regs();
 
                 if (e.dma_tx_idx.has_value()) {
                     auto& dma_tx = dma_peripherals[*e.dma_tx_idx];
                     huart.hdmatx = &dma_tx.dma;
                     dma_tx.dma.Parent = &huart;
-                    HAL_DMA_Init(huart.hdmatx);
                 }
 
                 if (e.dma_rx_idx.has_value()) {
                     auto& dma_rx = dma_peripherals[*e.dma_rx_idx];
                     huart.hdmarx = &dma_rx.dma;
                     dma_rx.dma.Parent = &huart;
-                    HAL_DMA_Init(huart.hdmarx);
                 }
 
-                huart.Init.BaudRate = UARTConfigTypes::translate_baud_rate(e.config.baud_rate);
+                const uint32_t baud = UARTConfigTypes::translate_baud_rate(e.config.baud_rate);
+                const uint32_t oversampling =
+                    UARTConfigTypes::translate_oversampling(e.config.oversampling);
+                const auto presc = select_prescaler(e.peripheral.apb, baud, oversampling);
+                if (!presc.has_value()) {
+                    PANIC("Unsupported UART baud rate: %lu", static_cast<unsigned long>(baud));
+                    continue;
+                }
+
+                huart.Init.BaudRate = baud;
                 huart.Init.WordLength =
                     UARTConfigTypes::translate_word_length(e.config.word_length);
                 huart.Init.StopBits = UARTConfigTypes::translate_stop_bits(e.config.stop_bits);
                 huart.Init.Parity = UARTConfigTypes::translate_parity(e.config.parity);
                 huart.Init.Mode = UARTConfigTypes::translate_mode(e.config.mode);
-                huart.Init.OverSampling =
-                    UARTConfigTypes::translate_oversampling(e.config.oversampling);
-
+                huart.Init.OverSampling = oversampling;
                 huart.Init.HwFlowCtl = UART_HWCONTROL_NONE;
                 huart.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
-                huart.Init.ClockPrescaler = UART_PRESCALER_DIV1;
+                huart.Init.ClockPrescaler = *presc;
                 huart.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
+
+                huart.Lock = HAL_UNLOCKED;
+                huart.gState = HAL_UART_STATE_READY;
 
                 if (HAL_UART_Init(&huart) != HAL_OK) {
                     PANIC("Unable to init UART peripheral");
-                    return;
+                    continue;
                 }
+
+                uart_instances[e.peripheral.index] = &inst;
 
                 if (e.dma_tx_idx.has_value() || e.dma_rx_idx.has_value()) {
                     HAL_NVIC_SetPriority(e.peripheral.irqn, 1, 0);
                     HAL_NVIC_EnableIRQ(e.peripheral.irqn);
                 }
-
-                uart_instances[e.peripheral.index] = &instances[i];
             }
         }
     };
