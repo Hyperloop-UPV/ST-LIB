@@ -16,7 +16,6 @@
 #include "HALAL/Models/DMA/DMA2.hpp"
 #include "HALAL/Models/UART/UARTConfig.hpp"
 
-#include <atomic>
 #include <limits>
 #include <optional>
 #include <string_view>
@@ -958,7 +957,6 @@ struct UARTDomain {
                 return std::nullopt;
             }
 
-            std::atomic_signal_fence(std::memory_order_acquire);
             uint8_t byte = uart_instance.circular_rx.buffer[uart_instance.circular_rx.read_index];
             advance_circular_read(1);
             return byte;
@@ -982,7 +980,6 @@ struct UARTDomain {
                 return 0;
             }
 
-            std::atomic_signal_fence(std::memory_order_acquire);
             const std::size_t cap = uart_instance.circular_rx.capacity;
             const std::size_t start = uart_instance.circular_rx.read_index;
             volatile uint8_t* out = reinterpret_cast<volatile uint8_t*>(dest);
@@ -1014,7 +1011,6 @@ struct UARTDomain {
                 return std::nullopt;
             }
 
-            std::atomic_signal_fence(std::memory_order_acquire);
             const std::size_t cap = uart_instance.circular_rx.capacity;
             const std::size_t idx = (snap.unread > static_cast<int64_t>(cap))
                                         ? snap.write_idx
