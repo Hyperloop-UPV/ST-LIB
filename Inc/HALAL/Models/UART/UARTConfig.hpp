@@ -63,17 +63,14 @@ struct UARTConfigTypes {
               oversampling(ov) {}
 
         constexpr void validate() const {
-            constexpr uint32_t kDefaultPclkHz = 137'500'000U;
-            constexpr uint64_t kMaxDivisor = 256ULL * 0xFFFFULL;
+            constexpr uint32_t kMaxPclkHz = 137'500'000U;
 
             const uint32_t br = static_cast<uint32_t>(baud_rate);
-            const bool over8 = (oversampling == Oversampling::BITS_8);
-            const uint32_t max_baud_rate = kDefaultPclkHz / (over8 ? 8U : 16U);
-            const uint32_t min_baud_rate =
-                static_cast<uint32_t>((over8 ? 2ULL : 1ULL) * kDefaultPclkHz / kMaxDivisor + 1ULL);
+            const uint32_t max_baud_rate =
+                kMaxPclkHz / ((oversampling == Oversampling::BITS_8) ? 8U : 16U);
 
-            if (br < min_baud_rate || br > max_baud_rate) {
-                compile_error("UART BaudRate is outside hardware limits for 137.5 MHz PCLK");
+            if (br == 0U || br > max_baud_rate) {
+                compile_error("UART BaudRate is outside STM32H723ZG hardware limits");
             }
         }
     };
