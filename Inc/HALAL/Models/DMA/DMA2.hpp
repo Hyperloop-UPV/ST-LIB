@@ -213,21 +213,14 @@ struct DMADomain {
         );
     }
 
-    // Esto podría ser un template?
-    static consteval bool is_usart(Peripheral instance) {
+    static consteval bool is_uart(Peripheral instance) {
         return is_one_of(
             instance,
             Peripheral::usart1,
             Peripheral::usart2,
             Peripheral::usart3,
             Peripheral::usart6,
-            Peripheral::usart10
-        );
-    }
-
-    static consteval bool is_uart(Peripheral instance) {
-        return is_one_of(
-            instance,
+            Peripheral::usart10,
             Peripheral::uart4,
             Peripheral::uart5,
             Peripheral::uart7,
@@ -379,7 +372,7 @@ struct DMADomain {
     }
 
     static consteval bool is_tx_peripheral(Peripheral p) {
-        return is_i2c(p) || is_spi(p) || is_fmac(p) || is_uart(p) || is_usart(p);
+        return is_i2c(p) || is_spi(p) || is_fmac(p) || is_uart(p);
     }
 
     static consteval uint32_t get_Direction(Peripheral instance, uint8_t i) {
@@ -412,7 +405,7 @@ struct DMADomain {
     }
 
     static consteval uint32_t get_PeriphDataAlignment(Peripheral instance, uint8_t i) {
-        if (is_spi(instance) || is_i2c(instance) || is_usart(instance) || is_uart(instance)) {
+        if (is_spi(instance) || is_i2c(instance) || is_uart(instance)) {
             return DMA_PDATAALIGN_BYTE;
         } else if (is_none(instance) || (is_dfsdm(instance))) {
             return DMA_PDATAALIGN_WORD;
@@ -423,7 +416,7 @@ struct DMADomain {
     static consteval uint32_t get_MemDataAlignment(Peripheral instance, uint8_t i) {
         if (is_i2c(instance)) {
             return DMA_MDATAALIGN_WORD;
-        } else if (is_spi(instance) || is_usart(instance) || is_uart(instance)) {
+        } else if (is_spi(instance) || is_uart(instance)) {
             return DMA_MDATAALIGN_BYTE;
         }
 
@@ -431,13 +424,8 @@ struct DMADomain {
     }
 
     static consteval uint32_t get_Mode(Peripheral instance, uint8_t i) {
-        if (is_spi(instance) || is_fmac(instance) || is_none(instance)) {
+        if (is_spi(instance) || is_fmac(instance) || is_none(instance) || is_uart(instance)) {
             return DMA_NORMAL;
-        }
-
-        if (is_usart(instance) || is_uart(instance)) {
-            // i == 0 is RX; i == 1 is TX
-            return (i == 0) ? DMA_CIRCULAR : DMA_NORMAL;
         }
 
         return DMA_CIRCULAR;
