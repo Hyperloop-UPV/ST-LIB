@@ -18,10 +18,20 @@ enum {
     TIM5_IRQn = 50,
     SPI1_IRQn = 35,
     SPI2_IRQn = 36,
+    USART1_IRQn = 37,
+    USART2_IRQn = 38,
+    USART3_IRQn = 39,
     SPI3_IRQn = 51,
+    UART4_IRQn = 52,
+    UART5_IRQn = 53,
+    USART6_IRQn = 71,
+    UART7_IRQn = 82,
+    UART8_IRQn = 83,
     SPI4_IRQn = 84,
     SPI5_IRQn = 85,
     SPI6_IRQn = 86,
+    UART9_IRQn = 155,
+    USART10_IRQn = 156,
     DMA1_Stream0_IRQn = 11,
     DMA1_Stream1_IRQn = 12,
     DMA1_Stream2_IRQn = 13,
@@ -108,6 +118,17 @@ extern uint32_t SystemCoreClock;
 #define RCC_APB2ENR_SPI5EN (1U << 20)
 #define RCC_APB4ENR_SPI6EN (1U << 11)
 
+#define RCC_APB2ENR_USART1EN (1U << 4)
+#define RCC_APB1LENR_USART2EN (1U << 17)
+#define RCC_APB1LENR_USART3EN (1U << 18)
+#define RCC_APB1LENR_UART4EN (1U << 19)
+#define RCC_APB1LENR_UART5EN (1U << 20)
+#define RCC_APB2ENR_USART6EN (1U << 5)
+#define RCC_APB1LENR_UART7EN (1U << 30)
+#define RCC_APB1LENR_UART8EN (1U << 31)
+#define RCC_APB2ENR_UART9EN (1U << 6)
+#define RCC_APB2ENR_USART10EN (1U << 7)
+
 #define __HAL_RCC_GPIOA_CLK_ENABLE() (RCC->AHB4ENR |= RCC_AHB4ENR_GPIOAEN)
 #define __HAL_RCC_GPIOB_CLK_ENABLE() (RCC->AHB4ENR |= RCC_AHB4ENR_GPIOBEN)
 #define __HAL_RCC_GPIOC_CLK_ENABLE() (RCC->AHB4ENR |= RCC_AHB4ENR_GPIOCEN)
@@ -124,6 +145,16 @@ extern uint32_t SystemCoreClock;
 #define __HAL_RCC_SPI4_CLK_ENABLE() (RCC->APB2ENR |= RCC_APB2ENR_SPI4EN)
 #define __HAL_RCC_SPI5_CLK_ENABLE() (RCC->APB2ENR |= RCC_APB2ENR_SPI5EN)
 #define __HAL_RCC_SPI6_CLK_ENABLE() (RCC->APB4ENR |= RCC_APB4ENR_SPI6EN)
+#define __HAL_RCC_USART1_CLK_ENABLE() (RCC->APB2ENR |= RCC_APB2ENR_USART1EN)
+#define __HAL_RCC_USART2_CLK_ENABLE() (RCC->APB1LENR |= RCC_APB1LENR_USART2EN)
+#define __HAL_RCC_USART3_CLK_ENABLE() (RCC->APB1LENR |= RCC_APB1LENR_USART3EN)
+#define __HAL_RCC_UART4_CLK_ENABLE() (RCC->APB1LENR |= RCC_APB1LENR_UART4EN)
+#define __HAL_RCC_UART5_CLK_ENABLE() (RCC->APB1LENR |= RCC_APB1LENR_UART5EN)
+#define __HAL_RCC_USART6_CLK_ENABLE() (RCC->APB2ENR |= RCC_APB2ENR_USART6EN)
+#define __HAL_RCC_UART7_CLK_ENABLE() (RCC->APB1LENR |= RCC_APB1LENR_UART7EN)
+#define __HAL_RCC_UART8_CLK_ENABLE() (RCC->APB1LENR |= RCC_APB1LENR_UART8EN)
+#define __HAL_RCC_UART9_CLK_ENABLE() (RCC->APB2ENR |= RCC_APB2ENR_UART9EN)
+#define __HAL_RCC_USART10_CLK_ENABLE() (RCC->APB2ENR |= RCC_APB2ENR_USART10EN)
 #define __HAL_RCC_DMA1_CLK_ENABLE() ((void)0U)
 #define __HAL_RCC_DMA2_CLK_ENABLE() ((void)0U)
 
@@ -391,11 +422,33 @@ typedef struct {
     uint32_t PeriphBurst;
 } DMA_InitTypeDef;
 
+typedef enum {
+    HAL_DMA_STATE_RESET = 0x00U,
+    HAL_DMA_STATE_READY = 0x01U,
+    HAL_DMA_STATE_BUSY = 0x02U,
+    HAL_DMA_STATE_TIMEOUT = 0x03U,
+    HAL_DMA_STATE_ERROR = 0x04U,
+    HAL_DMA_STATE_ABORT = 0x05U,
+} HAL_DMA_StateTypeDef;
+
 struct __DMA_HandleTypeDef {
     DMA_Stream_TypeDef* Instance;
     DMA_InitTypeDef Init;
     void* Parent;
+    volatile HAL_DMA_StateTypeDef State;
+    void (*XferAbortCallback)(struct __DMA_HandleTypeDef* hdma);
+    volatile uint32_t MockTcFlag;
 };
+
+#define DMA_IT_TC (1U << 4)
+#define DMA_IT_HT (1U << 3)
+#define DMA_IT_TE (1U << 2)
+#define DMA_IT_DME (1U << 1)
+#define __HAL_DMA_GET_COUNTER(__HANDLE__) ((__HANDLE__)->Instance->NDTR)
+#define __HAL_DMA_DISABLE_IT(__HANDLE__, __INTERRUPT__)                                            \
+    ((__HANDLE__)->Instance->CR &= ~((uint32_t)(__INTERRUPT__)))
+#define __HAL_DMA_GET_TC_FLAG_INDEX(__HANDLE__) (1U)
+#define __HAL_DMA_GET_FLAG(__HANDLE__, __FLAG__) ((__HANDLE__)->MockTcFlag & (__FLAG__))
 
 #define DMA_REQUEST_MEM2MEM 0x000U
 #define DMA_REQUEST_ADC1 0x001U
@@ -426,6 +479,27 @@ struct __DMA_HandleTypeDef {
 #define DMA_REQUEST_DFSDM1_FLT1 0x019U
 #define DMA_REQUEST_DFSDM1_FLT2 0x01AU
 #define DMA_REQUEST_DFSDM1_FLT3 0x01BU
+
+#define DMA_REQUEST_USART1_RX 41U
+#define DMA_REQUEST_USART1_TX 42U
+#define DMA_REQUEST_USART2_RX 43U
+#define DMA_REQUEST_USART2_TX 44U
+#define DMA_REQUEST_USART3_RX 45U
+#define DMA_REQUEST_USART3_TX 46U
+#define DMA_REQUEST_UART4_RX 63U
+#define DMA_REQUEST_UART4_TX 64U
+#define DMA_REQUEST_UART5_RX 65U
+#define DMA_REQUEST_UART5_TX 66U
+#define DMA_REQUEST_USART6_RX 71U
+#define DMA_REQUEST_USART6_TX 72U
+#define DMA_REQUEST_UART7_RX 79U
+#define DMA_REQUEST_UART7_TX 80U
+#define DMA_REQUEST_UART8_RX 81U
+#define DMA_REQUEST_UART8_TX 82U
+#define DMA_REQUEST_UART9_RX 116U
+#define DMA_REQUEST_UART9_TX 117U
+#define DMA_REQUEST_USART10_RX 118U
+#define DMA_REQUEST_USART10_TX 119U
 
 #define DMA_PERIPH_TO_MEMORY 0x000U
 #define DMA_MEMORY_TO_PERIPH 0x001U
@@ -583,7 +657,14 @@ typedef struct {
     uint32_t Spi123ClockSelection;
     uint32_t Spi45ClockSelection;
     uint32_t Spi6ClockSelection;
+    uint32_t Usart16ClockSelection;
+    uint32_t Usart234578ClockSelection;
 } RCC_PeriphCLKInitTypeDef;
+
+#define RCC_PERIPHCLK_USART16910 0x00000001U
+#define RCC_PERIPHCLK_USART234578 0x00000002U
+#define RCC_USART16910CLKSOURCE_D2PCLK2 0x00000000U
+#define RCC_USART234578CLKSOURCE_D2PCLK1 0x00000000U
 
 #define RCC_PERIPHCLK_SPI1 0x00000001U
 #define RCC_PERIPHCLK_SPI2 0x00000002U
@@ -599,6 +680,151 @@ typedef struct {
 #define RCC_SPI45CLKSOURCE_PCLK2 0x00000003U
 #define RCC_SPI45CLKSOURCE_HSI 0x00000004U
 #define RCC_SPI6CLKSOURCE_PLL2 0x00000002U
+
+/* UART Mock Definitions */
+typedef struct {
+    volatile uint32_t CR1;
+    volatile uint32_t CR2;
+    volatile uint32_t CR3;
+    volatile uint32_t BRR;
+    volatile uint32_t GTPR;
+    volatile uint32_t RTOR;
+    volatile uint32_t RQR;
+    volatile uint32_t ISR;
+    volatile uint32_t ICR;
+    volatile uint32_t RDR;
+    volatile uint32_t TDR;
+    volatile uint32_t PRESC;
+} USART_TypeDef;
+
+extern USART_TypeDef* USART1;
+extern USART_TypeDef* USART2;
+extern USART_TypeDef* USART3;
+extern USART_TypeDef* UART4;
+extern USART_TypeDef* UART5;
+extern USART_TypeDef* USART6;
+extern USART_TypeDef* UART7;
+extern USART_TypeDef* UART8;
+extern USART_TypeDef* UART9;
+extern USART_TypeDef* USART10;
+
+#define USART1_BASE (0x40011000UL)
+#define USART2_BASE (0x40004400UL)
+#define USART3_BASE (0x40004800UL)
+#define UART4_BASE (0x40004C00UL)
+#define UART5_BASE (0x40005000UL)
+#define USART6_BASE (0x40011400UL)
+#define UART7_BASE (0x40007800UL)
+#define UART8_BASE (0x40007C00UL)
+#define UART9_BASE (0x40011800UL)
+#define USART10_BASE (0x40011C00UL)
+
+typedef struct {
+    uint32_t BaudRate;
+    uint32_t WordLength;
+    uint32_t StopBits;
+    uint32_t Parity;
+    uint32_t Mode;
+    uint32_t HwFlowCtl;
+    uint32_t OverSampling;
+    uint32_t OneBitSampling;
+    uint32_t ClockPrescaler;
+} UART_InitTypeDef;
+
+typedef struct {
+    uint32_t AdvFeatureInit;
+} UART_AdvFeatureInitTypeDef;
+
+typedef uint32_t HAL_UART_StateTypeDef;
+typedef uint32_t HAL_UART_RxTypeTypeDef;
+typedef uint32_t HAL_UART_RxEventTypeTypeDef;
+
+typedef struct __UART_HandleTypeDef {
+    USART_TypeDef* Instance;
+    UART_InitTypeDef Init;
+    UART_AdvFeatureInitTypeDef AdvancedInit;
+    DMA_HandleTypeDef* hdmatx;
+    DMA_HandleTypeDef* hdmarx;
+    HAL_LockTypeDef Lock;
+    volatile HAL_UART_StateTypeDef gState;
+    volatile HAL_UART_StateTypeDef RxState;
+    volatile uint32_t ErrorCode;
+    volatile HAL_UART_RxTypeTypeDef ReceptionType;
+    volatile HAL_UART_RxEventTypeTypeDef RxEventType;
+} UART_HandleTypeDef;
+
+#define UART_WORDLENGTH_7B 0x10000000U
+#define UART_WORDLENGTH_8B 0x00000000U
+#define UART_WORDLENGTH_9B 0x00001000U
+
+#define UART_STOPBITS_1 0x00000000U
+#define UART_STOPBITS_2 0x00002000U
+
+#define UART_PARITY_NONE 0x00000000U
+#define UART_PARITY_EVEN 0x00000400U
+#define UART_PARITY_ODD 0x00000600U
+
+#define UART_MODE_RX 0x00000004U
+#define UART_MODE_TX 0x00000008U
+#define UART_MODE_TX_RX 0x0000000CU
+
+#define UART_HWCONTROL_NONE 0x00000000U
+#define UART_OVERSAMPLING_16 0x00000000U
+#define UART_OVERSAMPLING_8 0x00008000U
+#define UART_ONE_BIT_SAMPLE_DISABLE 0x00000000U
+#define UART_ADVFEATURE_NO_INIT 0x00000000U
+
+#define UART_PRESCALER_DIV1 0x00000000U
+#define UART_PRESCALER_DIV2 0x00000001U
+#define UART_PRESCALER_DIV4 0x00000002U
+#define UART_PRESCALER_DIV6 0x00000003U
+#define UART_PRESCALER_DIV8 0x00000004U
+#define UART_PRESCALER_DIV10 0x00000005U
+#define UART_PRESCALER_DIV12 0x00000006U
+#define UART_PRESCALER_DIV16 0x00000007U
+#define UART_PRESCALER_DIV32 0x00000008U
+#define UART_PRESCALER_DIV64 0x00000009U
+#define UART_PRESCALER_DIV128 0x0000000AU
+#define UART_PRESCALER_DIV256 0x0000000BU
+
+#define HAL_UART_STATE_RESET 0x00000000U
+#define HAL_UART_STATE_READY 0x00000020U
+#define HAL_UART_STATE_BUSY 0x00000024U
+#define HAL_UART_STATE_BUSY_TX 0x00000021U
+#define HAL_UART_STATE_BUSY_RX 0x00000022U
+
+#define HAL_UART_ERROR_NONE 0x00000000U
+#define HAL_UART_ERROR_PE 0x00000001U
+#define HAL_UART_ERROR_NE 0x00000002U
+#define HAL_UART_ERROR_FE 0x00000004U
+#define HAL_UART_ERROR_ORE 0x00000008U
+#define HAL_UART_ERROR_DMA 0x00000010U
+#define HAL_UART_ERROR_RTO 0x00000020U
+
+#define HAL_UART_RECEPTION_STANDARD 0x00000000U
+#define HAL_UART_RECEPTION_TOIDLE 0x00000001U
+
+#define HAL_UART_RXEVENT_TC 0x00000000U
+#define HAL_UART_RXEVENT_HT 0x00000001U
+#define HAL_UART_RXEVENT_IDLE 0x00000002U
+
+#define USART_CR1_UE (1U << 0)
+#define USART_CR3_DMAR (1U << 6)
+#define USART_CR3_DMAT (1U << 7)
+#define USART_ISR_PE (1U << 0)
+#define USART_ISR_FE (1U << 1)
+#define USART_ISR_NE (1U << 2)
+#define USART_ISR_ORE (1U << 3)
+#define UART_CLEAR_PEF (1U << 0)
+#define UART_CLEAR_FEF (1U << 1)
+#define UART_CLEAR_NEF (1U << 2)
+#define UART_CLEAR_OREF (1U << 3)
+#define UART_CLEAR_RTOF (1U << 11)
+#define UART_RXDATA_FLUSH_REQUEST (1U << 3)
+
+#define __HAL_UART_DISABLE(__HANDLE__) ((__HANDLE__)->Instance->CR1 &= ~USART_CR1_UE)
+#define __HAL_UART_CLEAR_FLAG(__HANDLE__, __FLAG__) ((__HANDLE__)->Instance->ICR = (__FLAG__))
+#define __HAL_UART_SEND_REQ(__HANDLE__, __REQ__) ((__HANDLE__)->Instance->RQR |= (__REQ__))
 
 typedef struct TIM_TypeDef TIM_TypeDef;
 extern TIM_TypeDef* TIM1_BASE;
@@ -919,6 +1145,31 @@ HAL_StatusTypeDef HAL_SPI_TransmitReceive_DMA(
     uint16_t Size
 );
 void HAL_SPI_IRQHandler(SPI_HandleTypeDef* hspi);
+
+HAL_StatusTypeDef HAL_UART_Init(UART_HandleTypeDef* huart);
+HAL_StatusTypeDef HAL_UART_DeInit(UART_HandleTypeDef* huart);
+HAL_StatusTypeDef HAL_UART_Abort(UART_HandleTypeDef* huart);
+HAL_StatusTypeDef HAL_UART_AbortTransmit(UART_HandleTypeDef* huart);
+HAL_StatusTypeDef HAL_UART_AbortReceive(UART_HandleTypeDef* huart);
+HAL_StatusTypeDef
+HAL_UART_Transmit(UART_HandleTypeDef* huart, const uint8_t* pData, uint16_t Size, uint32_t Timeout);
+HAL_StatusTypeDef
+HAL_UART_Receive(UART_HandleTypeDef* huart, uint8_t* pData, uint16_t Size, uint32_t Timeout);
+HAL_StatusTypeDef
+HAL_UART_Transmit_DMA(UART_HandleTypeDef* huart, const uint8_t* pData, uint16_t Size);
+HAL_StatusTypeDef HAL_UART_Receive_DMA(UART_HandleTypeDef* huart, uint8_t* pData, uint16_t Size);
+HAL_StatusTypeDef HAL_UARTEx_ReceiveToIdle(
+    UART_HandleTypeDef* huart,
+    uint8_t* pData,
+    uint16_t Size,
+    uint16_t* RxLen,
+    uint32_t Timeout
+);
+HAL_StatusTypeDef
+HAL_UARTEx_ReceiveToIdle_DMA(UART_HandleTypeDef* huart, uint8_t* pData, uint16_t Size);
+HAL_UART_RxEventTypeTypeDef HAL_UARTEx_GetRxEventType(const UART_HandleTypeDef* huart);
+void HAL_UART_IRQHandler(UART_HandleTypeDef* huart);
+HAL_StatusTypeDef HAL_DMA_Abort_IT(DMA_HandleTypeDef* hdma);
 
 void HAL_SYSCFG_AnalogSwitchConfig(uint32_t SYSCFG_AnalogSwitch, uint32_t SYSCFG_SwitchState);
 

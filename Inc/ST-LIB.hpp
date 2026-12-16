@@ -93,6 +93,7 @@ using DomainsCtx = BuildCtx<
     TimerDomain,
     DMADomain,
     SPIDomain,
+    UARTDomain,
     DigitalOutputDomain,
     DigitalInputDomain,
     MdmaPacketDomain,
@@ -214,6 +215,7 @@ public:
             );
         constexpr std::size_t dfsdm_clkN = domain_size<DFSDM_CLK_DOMAIN>();
         constexpr std::size_t spiN = domain_size<SPIDomain>();
+        constexpr std::size_t uartN = domain_size<UARTDomain>();
         constexpr std::size_t doutN = domain_size<DigitalOutputDomain>();
         constexpr std::size_t dinN = domain_size<DigitalInputDomain>();
         constexpr std::size_t mdmaPacketN = domain_size<MdmaPacketDomain>();
@@ -230,6 +232,7 @@ public:
             std::array<TimerDomain::Config, timN> tim_cfgs;
             std::array<DMADomain::Config, dmaN> dma_cfgs;
             std::array<SPIDomain::Config, spiN> spi_cfgs;
+            std::array<UARTDomain::Config, uartN> uart_cfgs;
             std::array<DigitalOutputDomain::Config, doutN> dout_cfgs;
             std::array<DigitalInputDomain::Config, dinN> din_cfgs;
             std::array<MdmaPacketDomain::Config, mdmaPacketN> mdma_packet_cfgs;
@@ -252,6 +255,7 @@ public:
                 dfsdm_dma_entries
             ),
             .spi_cfgs = SPIDomain::template build<spiN>(ctx.template span<SPIDomain>()),
+            .uart_cfgs = UARTDomain::template build<uartN>(ctx.template span<UARTDomain>()),
             .dout_cfgs =
                 DigitalOutputDomain::template build<doutN>(ctx.template span<DigitalOutputDomain>()
                 ),
@@ -279,6 +283,7 @@ public:
         constexpr std::size_t timN = domain_size<TimerDomain>();
         constexpr std::size_t dmaN = std::tuple_size_v<decltype(cfg.dma_cfgs)>;
         constexpr std::size_t spiN = domain_size<SPIDomain>();
+        constexpr std::size_t uartN = domain_size<UARTDomain>();
         constexpr std::size_t doutN = domain_size<DigitalOutputDomain>();
         constexpr std::size_t dinN = domain_size<DigitalInputDomain>();
         constexpr std::size_t mdmaPacketN = domain_size<MdmaPacketDomain>();
@@ -314,6 +319,7 @@ public:
             GPIODomain::Init<gpioN>::instances,
             DMADomain::Init<dmaN>::instances
         );
+        UARTDomain::Init<uartN>::init(cfg.uart_cfgs, DMADomain::Init<dmaN>::instances);
         DigitalOutputDomain::Init<doutN>::init(cfg.dout_cfgs, GPIODomain::Init<gpioN>::instances);
         DigitalInputDomain::Init<dinN>::init(cfg.din_cfgs, GPIODomain::Init<gpioN>::instances);
         MdmaPacketDomain::Init<mdmaPacketN>::init(
