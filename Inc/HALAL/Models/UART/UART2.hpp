@@ -659,13 +659,11 @@ struct UARTDomain {
             if (!validate_transfer_size(str.size())) {
                 return false;
             }
-            uart_instance.tx_operation_flag = operation_flag;
-            auto status = HAL_UART_Transmit_DMA(
-                &uart_instance.huart,
-                reinterpret_cast<const uint8_t*>(str.data()),
-                static_cast<uint16_t>(str.size())
+            return start_transmit_dma(
+                str.data(),
+                static_cast<uint16_t>(str.size()),
+                operation_flag
             );
-            return check_status(status);
         }
 
         /** @brief Sends a buffer via DMA (DMA-accessible memory, not DTCMRAM). */
@@ -679,13 +677,11 @@ struct UARTDomain {
             if (!validate_transfer_size(size)) {
                 return false;
             }
-            uart_instance.tx_operation_flag = operation_flag;
-            auto status = HAL_UART_Transmit_DMA(
-                &uart_instance.huart,
-                reinterpret_cast<const uint8_t*>(const_cast<const void*>(data)),
-                static_cast<uint16_t>(size / frame_bytes)
+            return start_transmit_dma(
+                const_cast<const void*>(data),
+                static_cast<uint16_t>(size / frame_bytes),
+                operation_flag
             );
-            return check_status(status);
         }
 
         template <typename T>
@@ -698,13 +694,11 @@ struct UARTDomain {
         bool send_DMA(const T& data, volatile bool* operation_flag = nullptr) {
             using element_type = std::remove_volatile_t<T>;
             validate_type_size<element_type>();
-            uart_instance.tx_operation_flag = operation_flag;
-            auto status = HAL_UART_Transmit_DMA(
-                &uart_instance.huart,
-                reinterpret_cast<const uint8_t*>(const_cast<const element_type*>(&data)),
-                static_cast<uint16_t>(sizeof(element_type) / frame_bytes)
+            return start_transmit_dma(
+                const_cast<const element_type*>(&data),
+                static_cast<uint16_t>(sizeof(element_type) / frame_bytes),
+                operation_flag
             );
-            return check_status(status);
         }
 
         /** @brief Receives a buffer via Normal-mode DMA (DMA-accessible memory). */
@@ -715,14 +709,11 @@ struct UARTDomain {
             if (!validate_transfer_size(size)) {
                 return false;
             }
-            uart_instance.circular_rx.is_active = false;
-            uart_instance.rx_operation_flag = operation_flag;
-            auto status = HAL_UART_Receive_DMA(
-                &uart_instance.huart,
-                reinterpret_cast<uint8_t*>(const_cast<void*>(data)),
-                static_cast<uint16_t>(size / frame_bytes)
+            return start_receive_dma(
+                const_cast<void*>(data),
+                static_cast<uint16_t>(size / frame_bytes),
+                operation_flag
             );
-            return check_status(status);
         }
 
         /** @brief Receives a trivially copyable lvalue via Normal-mode DMA. */
@@ -731,14 +722,11 @@ struct UARTDomain {
         bool receive_DMA(T& data, volatile bool* operation_flag = nullptr) {
             using element_type = std::remove_volatile_t<T>;
             validate_type_size<element_type>();
-            uart_instance.circular_rx.is_active = false;
-            uart_instance.rx_operation_flag = operation_flag;
-            auto status = HAL_UART_Receive_DMA(
-                &uart_instance.huart,
-                reinterpret_cast<uint8_t*>(const_cast<element_type*>(&data)),
-                static_cast<uint16_t>(sizeof(element_type) / frame_bytes)
+            return start_receive_dma(
+                const_cast<element_type*>(&data),
+                static_cast<uint16_t>(sizeof(element_type) / frame_bytes),
+                operation_flag
             );
-            return check_status(status);
         }
 
         /** @brief Receives until an IDLE line event or buffer full (blocking). */
@@ -761,7 +749,7 @@ struct UARTDomain {
                 timeout_ms
             );
             bytes_received = static_cast<std::size_t>(rx_len) * frame_bytes;
-            return check_status(status);
+            return check_status(status, true);
         }
 
         /** @brief Receives via Normal-mode DMA until IDLE or buffer full (flag/size output). */
@@ -795,10 +783,12 @@ struct UARTDomain {
         bool start_circular_receive(volatile void* buffer, std::size_t size)
             requires(has_rx_dma && !is_9bit_no_parity)
         {
-            if (!validate_transfer_size(size)) {
+            if (!validate_transfer_size(size) || is_rx_busy() ||
+                !ensure_rx_dma_mode(DMA_CIRCULAR)) {
                 return false;
             }
 
+            clear_stale_rx_errors();
             uart_instance.circular_rx.buffer =
                 reinterpret_cast<uint8_t*>(const_cast<void*>(buffer));
             uart_instance.circular_rx.capacity = size;
@@ -811,11 +801,18 @@ struct UARTDomain {
 
             auto status = HAL_UART_Receive_DMA(
                 &uart_instance.huart,
-                uart_instance.circular_rx.buffer,
-                static_cast<uint16_t>(uart_instance.circular_rx.capacity)
+                reinterpret_cast<uint8_t*>(const_cast<void*>(buffer)),
+                static_cast<uint16_t>(size)
             );
-            if (status != HAL_OK) {
+            if (status == HAL_OK) {
+                disable_dma_ht_it(uart_instance.huart.hdmarx);
+            } else {
                 uart_instance.circular_rx.is_active = false;
+                uart_instance.circular_rx.buffer = nullptr;
+                uart_instance.circular_rx.capacity = 0;
+                if (status != HAL_BUSY) {
+                    CLEAR_BIT(uart_instance.huart.Instance->CR3, USART_CR3_DMAR);
+                }
             }
             return check_status(status);
         }
@@ -1121,6 +1118,75 @@ struct UARTDomain {
             uart_instance.circular_rx.read_index = next_idx;
         }
 
+        static void disable_dma_ht_it(DMA_HandleTypeDef* hdma) {
+            auto* stream = static_cast<DMA_Stream_TypeDef*>(hdma->Instance);
+            stream->CR = stream->CR & ~DMA_IT_HT;
+        }
+
+        void clear_stale_rx_errors() {
+            if ((uart_instance.huart.Instance->ISR &
+                 (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE | USART_ISR_PE)) != 0U) {
+                __HAL_UART_CLEAR_FLAG(
+                    &uart_instance.huart,
+                    UART_CLEAR_OREF | UART_CLEAR_NEF | UART_CLEAR_PEF | UART_CLEAR_FEF
+                );
+                __HAL_UART_SEND_REQ(&uart_instance.huart, UART_RXDATA_FLUSH_REQUEST);
+            }
+        }
+
+        bool ensure_rx_dma_mode(uint32_t mode)
+            requires(has_rx_dma)
+        {
+            auto* hdmarx = uart_instance.huart.hdmarx;
+            if (hdmarx->Init.Mode != mode) {
+                hdmarx->Init.Mode = mode;
+                if (HAL_DMA_Init(hdmarx) != HAL_OK) {
+                    PANIC("Unable to reconfigure UART RX DMA mode");
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        bool start_transmit_dma(const void* data, uint16_t count, volatile bool* operation_flag)
+            requires(has_tx_dma)
+        {
+            if (is_tx_busy()) {
+                return false;
+            }
+            uart_instance.tx_operation_flag = operation_flag;
+            auto status = HAL_UART_Transmit_DMA(
+                &uart_instance.huart,
+                static_cast<const uint8_t*>(data),
+                count
+            );
+            if (status != HAL_OK) {
+                uart_instance.tx_operation_flag = nullptr;
+            }
+            return check_status(status);
+        }
+
+        bool start_receive_dma(void* data, uint16_t count, volatile bool* operation_flag)
+            requires(has_rx_dma)
+        {
+            if (is_rx_busy() || !ensure_rx_dma_mode(DMA_NORMAL)) {
+                return false;
+            }
+            clear_stale_rx_errors();
+            uart_instance.rx_operation_flag = operation_flag;
+            auto status =
+                HAL_UART_Receive_DMA(&uart_instance.huart, static_cast<uint8_t*>(data), count);
+            if (status == HAL_OK) {
+                disable_dma_ht_it(uart_instance.huart.hdmarx);
+            } else {
+                uart_instance.rx_operation_flag = nullptr;
+                if (status != HAL_BUSY) {
+                    CLEAR_BIT(uart_instance.huart.Instance->CR3, USART_CR3_DMAR);
+                }
+            }
+            return check_status(status);
+        }
+
         bool start_receive_until_idle_DMA(
             volatile void* data,
             std::size_t size,
@@ -1130,10 +1196,11 @@ struct UARTDomain {
         )
             requires(has_rx_dma)
         {
-            if (!validate_transfer_size(size)) {
+            if (!validate_transfer_size(size) || is_rx_busy() || !ensure_rx_dma_mode(DMA_NORMAL)) {
                 return false;
             }
-            uart_instance.circular_rx.is_active = false;
+
+            clear_stale_rx_errors();
             uart_instance.rx_operation_flag = nullptr;
             uart_instance.rx_idle_flag = operation_flag;
             uart_instance.rx_idle_size = bytes_received;
@@ -1144,6 +1211,16 @@ struct UARTDomain {
                 reinterpret_cast<uint8_t*>(const_cast<void*>(data)),
                 static_cast<uint16_t>(size / frame_bytes)
             );
+            if (status == HAL_OK) {
+                disable_dma_ht_it(uart_instance.huart.hdmarx);
+            } else {
+                uart_instance.rx_idle_flag = nullptr;
+                uart_instance.rx_idle_size = nullptr;
+                uart_instance.rx_idle_callback = nullptr;
+                if (status != HAL_BUSY) {
+                    CLEAR_BIT(uart_instance.huart.Instance->CR3, USART_CR3_DMAR);
+                }
+            }
             return check_status(status);
         }
 
