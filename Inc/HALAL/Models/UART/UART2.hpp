@@ -18,7 +18,6 @@
 
 #include <string_view>
 
-// Forward declaration of IRQ handlers and HAL callbacks
 extern "C" {
 void USART1_IRQHandler(void);
 void USART2_IRQHandler(void);
@@ -40,25 +39,151 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef* huart);
 namespace ST_LIB {
 extern void compile_error(const char* msg);
 
-struct UARTDomain {
+struct UARTDomain;
 
-    // Translation to start of the control registers
-    enum class UARTPeripheral : uintptr_t {
-        usart1 = USART1_BASE,
-        usart2 = USART2_BASE,
-        usart3 = USART3_BASE,
-        usart6 = USART6_BASE,
-        usart10 = USART10_BASE,
-        uart4 = UART4_BASE,
-        uart5 = UART5_BASE,
-        uart7 = UART7_BASE,
-        uart8 = UART8_BASE,
-        uart9 = UART9_BASE,
+namespace detail {
+
+enum class UARTAPBBus : uint8_t { APB1, APB2 };
+
+struct UARTPeripheralDescriptor {
+    uint8_t index;
+    uintptr_t base;
+#ifdef SIM_ON
+    USART_TypeDef* const* sim_reg;
+#endif
+    DMADomain::Peripheral dma;
+    IRQn_Type irqn;
+    UARTAPBBus apb;
+    uint32_t rcc_en_bit;
+
+    USART_TypeDef* regs() const {
+#ifndef SIM_ON
+        return reinterpret_cast<USART_TypeDef*>(base);
+#else
+        return *sim_reg;
+#endif
+    }
+
+    constexpr bool operator==(const UARTPeripheralDescriptor&) const = default;
+
+private:
+    friend struct ST_LIB::UARTDomain;
+    consteval UARTPeripheralDescriptor(
+        uint8_t idx,
+        uintptr_t reg_base,
+#ifdef SIM_ON
+        USART_TypeDef* const* sim_reg_ptr,
+#endif
+        DMADomain::Peripheral dma_periph,
+        IRQn_Type irq,
+        UARTAPBBus bus,
+        uint32_t rcc_bit
+    )
+        : index{idx}, base{reg_base},
+#ifdef SIM_ON
+          sim_reg{sim_reg_ptr},
+#endif
+          dma{dma_periph}, irqn{irq}, apb{bus}, rcc_en_bit{rcc_bit} {
+    }
+};
+
+} // namespace detail
+
+#ifdef SIM_ON
+#define STLIB_UART_SIM_REG(reg) , &reg
+#else
+#define STLIB_UART_SIM_REG(reg)
+#endif
+
+struct UARTDomain {
+    using APBBus = detail::UARTAPBBus;
+    using UARTPeripheral = detail::UARTPeripheralDescriptor;
+
+    static constexpr UARTPeripheral usart1{
+        0,
+        USART1_BASE STLIB_UART_SIM_REG(USART1),
+        DMADomain::Peripheral::usart1,
+        USART1_IRQn,
+        APBBus::APB2,
+        RCC_APB2ENR_USART1EN
     };
+    static constexpr UARTPeripheral usart2{
+        1,
+        USART2_BASE STLIB_UART_SIM_REG(USART2),
+        DMADomain::Peripheral::usart2,
+        USART2_IRQn,
+        APBBus::APB1,
+        RCC_APB1LENR_USART2EN
+    };
+    static constexpr UARTPeripheral usart3{
+        2,
+        USART3_BASE STLIB_UART_SIM_REG(USART3),
+        DMADomain::Peripheral::usart3,
+        USART3_IRQn,
+        APBBus::APB1,
+        RCC_APB1LENR_USART3EN
+    };
+    static constexpr UARTPeripheral uart4{
+        3,
+        UART4_BASE STLIB_UART_SIM_REG(UART4),
+        DMADomain::Peripheral::uart4,
+        UART4_IRQn,
+        APBBus::APB1,
+        RCC_APB1LENR_UART4EN
+    };
+    static constexpr UARTPeripheral uart5{
+        4,
+        UART5_BASE STLIB_UART_SIM_REG(UART5),
+        DMADomain::Peripheral::uart5,
+        UART5_IRQn,
+        APBBus::APB1,
+        RCC_APB1LENR_UART5EN
+    };
+    static constexpr UARTPeripheral usart6{
+        5,
+        USART6_BASE STLIB_UART_SIM_REG(USART6),
+        DMADomain::Peripheral::usart6,
+        USART6_IRQn,
+        APBBus::APB2,
+        RCC_APB2ENR_USART6EN
+    };
+    static constexpr UARTPeripheral uart7{
+        6,
+        UART7_BASE STLIB_UART_SIM_REG(UART7),
+        DMADomain::Peripheral::uart7,
+        UART7_IRQn,
+        APBBus::APB1,
+        RCC_APB1LENR_UART7EN
+    };
+    static constexpr UARTPeripheral uart8{
+        7,
+        UART8_BASE STLIB_UART_SIM_REG(UART8),
+        DMADomain::Peripheral::uart8,
+        UART8_IRQn,
+        APBBus::APB1,
+        RCC_APB1LENR_UART8EN
+    };
+    static constexpr UARTPeripheral uart9{
+        8,
+        UART9_BASE STLIB_UART_SIM_REG(UART9),
+        DMADomain::Peripheral::uart9,
+        UART9_IRQn,
+        APBBus::APB2,
+        RCC_APB2ENR_UART9EN
+    };
+    static constexpr UARTPeripheral usart10{
+        9,
+        USART10_BASE STLIB_UART_SIM_REG(USART10),
+        DMADomain::Peripheral::usart10,
+        USART10_IRQn,
+        APBBus::APB2,
+        RCC_APB2ENR_USART10EN
+    };
+
+#undef STLIB_UART_SIM_REG
 
     enum class PinDirection : uint8_t { TX, RX };
 
-    using enum UARTDomain::UARTPeripheral;
     using AF = GPIODomain::AlternateFunction;
     using enum GPIODomain::AlternateFunction;
     using Pin = GPIODomain::Pin;
@@ -155,22 +280,13 @@ struct UARTDomain {
     using UARTConfig = UARTConfigTypes::UARTConfig;
 
     struct Entry {
-        UARTPeripheral peripheral;
-        std::size_t tx_gpio_idx;
-        std::size_t rx_gpio_idx;
+        UARTPeripheral peripheral{usart1};
         std::optional<std::size_t> dma_rx_idx{std::nullopt};
         std::optional<std::size_t> dma_tx_idx{std::nullopt};
-        UARTConfig config;
+        UARTConfig config{};
     };
 
-    struct Config {
-        UARTPeripheral peripheral;
-        std::size_t tx_gpio_idx;
-        std::size_t rx_gpio_idx;
-        std::optional<std::size_t> dma_rx_idx;
-        std::optional<std::size_t> dma_tx_idx;
-        UARTConfig config;
-    };
+    using Config = Entry;
 
     static consteval GPIODomain::GPIO
     make_gpio(const Pin& pin, UARTPeripheral peripheral, PinDirection direction) {
@@ -183,40 +299,7 @@ struct UARTDomain {
         );
     }
 
-    /**
-     * @brief Helper to translate UARTPeripheral to its DMADomain::Peripheral
-     */
-    static consteval DMADomain::Peripheral dma_peripheral(UARTPeripheral peripheral) {
-        switch (peripheral) {
-        case usart1:
-            return DMADomain::Peripheral::usart1;
-        case usart2:
-            return DMADomain::Peripheral::usart2;
-        case usart3:
-            return DMADomain::Peripheral::usart3;
-        case uart4:
-            return DMADomain::Peripheral::uart4;
-        case uart5:
-            return DMADomain::Peripheral::uart5;
-        case usart6:
-            return DMADomain::Peripheral::usart6;
-        case uart7:
-            return DMADomain::Peripheral::uart7;
-        case uart8:
-            return DMADomain::Peripheral::uart8;
-        case uart9:
-            return DMADomain::Peripheral::uart9;
-        case usart10:
-            return DMADomain::Peripheral::usart10;
-        default:
-            return DMADomain::Peripheral::none;
-        }
-    }
-
-    /**
-     * @brief Request object
-     */
-
+    /** @brief Compile-time UART device declaration with optional RX/TX DMA streams. */
     template <
         DMADomain::Stream dma_rx_stream = DMADomain::Stream::none,
         DMADomain::Stream dma_tx_stream = DMADomain::Stream::none>
@@ -231,9 +314,7 @@ struct UARTDomain {
 
         DMADomain::DMA<dma_rx_stream, dma_tx_stream> dma_rx_tx;
 
-        /**
-         * @brief Compile time constructor. Checks pins and configs.
-         */
+        /** @brief Validates UART pins, direction, and configuration at compile time. */
         consteval Device(
             UARTPeripheral periph,
             GPIODomain::Pin tx,
@@ -241,19 +322,16 @@ struct UARTDomain {
             UARTConfig conf = UARTConfig{}
         )
             : peripheral{periph}, config{conf}, tx_gpio(make_gpio(tx, periph, PinDirection::TX)),
-              rx_gpio(make_gpio(rx, periph, PinDirection::RX)), dma_rx_tx(dma_peripheral(periph)) {
+              rx_gpio(make_gpio(rx, periph, PinDirection::RX)), dma_rx_tx(periph.dma) {
             config.validate();
         }
 
-        /**
-         * @brief Writtes GPIOs, optional DMAs and UART to Board context.
-         */
         template <class Ctx> consteval std::size_t inscribe(Ctx& ctx) const {
-            Entry e;
+            Entry e{};
             e.peripheral = peripheral;
 
-            e.tx_gpio_idx = tx_gpio.inscribe(ctx);
-            e.rx_gpio_idx = rx_gpio.inscribe(ctx);
+            (void)tx_gpio.inscribe(ctx);
+            (void)rx_gpio.inscribe(ctx);
 
             e.config = config;
 
@@ -275,75 +353,12 @@ struct UARTDomain {
 
     static constexpr std::size_t max_instances{10};
 
-    /**
-     * @brief Helper to get UART index.
-     */
-    static constexpr std::size_t get_peripheral_index(UARTPeripheral p) {
-        switch (p) {
-        case usart1:
-            return 0;
-        case usart2:
-            return 1;
-        case usart3:
-            return 2;
-        case uart4:
-            return 3;
-        case uart5:
-            return 4;
-        case usart6:
-            return 5;
-        case uart7:
-            return 6;
-        case uart8:
-            return 7;
-        case uart9:
-            return 8;
-        case usart10:
-            return 9;
-        default:
-            return 0;
-        }
+    static inline void enable_uart_clock(const UARTPeripheral& peripheral) {
+        volatile uint32_t& enr = (peripheral.apb == APBBus::APB2) ? RCC->APB2ENR : RCC->APB1LENR;
+        enr = enr | peripheral.rcc_en_bit;
+        [[maybe_unused]] volatile uint32_t tmpreg = enr & peripheral.rcc_en_bit;
     }
 
-    /**
-     * @brief Enables RCC APB bus needed by the given uart.
-     */
-    static void enable_uart_clock(UARTPeripheral peripheral) {
-        switch (peripheral) {
-        case usart1:
-            __HAL_RCC_USART1_CLK_ENABLE();
-            break;
-        case usart2:
-            __HAL_RCC_USART2_CLK_ENABLE();
-            break;
-        case usart3:
-            __HAL_RCC_USART3_CLK_ENABLE();
-            break;
-        case uart4:
-            __HAL_RCC_UART4_CLK_ENABLE();
-            break;
-        case uart5:
-            __HAL_RCC_UART5_CLK_ENABLE();
-            break;
-        case usart6:
-            __HAL_RCC_USART6_CLK_ENABLE();
-            break;
-        case uart7:
-            __HAL_RCC_UART7_CLK_ENABLE();
-            break;
-        case uart8:
-            __HAL_RCC_UART8_CLK_ENABLE();
-            break;
-        case uart9:
-            __HAL_RCC_UART9_CLK_ENABLE();
-            break;
-        case usart10:
-            __HAL_RCC_USART10_CLK_ENABLE();
-            break;
-        }
-    }
-
-    // Fordward declarations
     template <std::size_t N> struct Init;
     template <auto& device_request> struct UARTWrapper;
 
@@ -383,8 +398,7 @@ struct UARTDomain {
         friend void ::HAL_UART_ErrorCallback(UART_HandleTypeDef* huart);
 
     private:
-        UART_HandleTypeDef huart;
-        USART_TypeDef* instance;
+        UART_HandleTypeDef huart{};
 
         ErrorCounters errors{};
         volatile uint32_t last_error_code{HAL_UART_ERROR_NONE};
@@ -1092,25 +1106,14 @@ struct UARTDomain {
         }
     };
 
-    /**
-     * @brief Transforms Entry petition into a validated Config
-     */
     template <size_t N> static consteval array<Config, N> build(span<const Entry> entries) {
         array<Config, N> cfgs{};
-        if (N == 0)
-            return cfgs;
-
         bool used_peripherals[max_instances] = {false};
 
         for (std::size_t i = 0; i < N; ++i) {
-            cfgs[i].peripheral = entries[i].peripheral;
-            cfgs[i].tx_gpio_idx = entries[i].tx_gpio_idx;
-            cfgs[i].rx_gpio_idx = entries[i].rx_gpio_idx;
-            cfgs[i].config = entries[i].config;
-            cfgs[i].dma_rx_idx = entries[i].dma_rx_idx;
-            cfgs[i].dma_tx_idx = entries[i].dma_tx_idx;
+            cfgs[i] = entries[i];
 
-            std::size_t idx = get_peripheral_index(entries[i].peripheral);
+            std::size_t idx = entries[i].peripheral.index;
             if (used_peripherals[idx]) {
                 compile_error("UART peripheral already used");
             }
@@ -1120,48 +1123,14 @@ struct UARTDomain {
         return cfgs;
     }
 
-    /**
-     * @brief Helper to translate UARTPeripheral to its global interrupt number.
-     */
-    static constexpr IRQn_Type get_irqn(UARTPeripheral peripheral) {
-        switch (peripheral) {
-        case usart1:
-            return USART1_IRQn;
-        case usart2:
-            return USART2_IRQn;
-        case usart3:
-            return USART3_IRQn;
-        case uart4:
-            return UART4_IRQn;
-        case uart5:
-            return UART5_IRQn;
-        case usart6:
-            return USART6_IRQn;
-        case uart7:
-            return UART7_IRQn;
-        case uart8:
-            return UART8_IRQn;
-        case uart9:
-            return UART9_IRQn;
-        case usart10:
-            return USART10_IRQn;
-        default:
-            return (IRQn_Type)0;
-        }
-    }
-
-    /**
-     * @brief Run-time object
-     */
     template <std::size_t N> struct Init {
-        static inline std::array<Instance, N> instances;
+        static inline std::array<Instance, N> instances{};
 
         static void
         init(std::span<const Config, N> cfgs, std::span<DMADomain::Instance> dma_peripherals) {
             for (std::size_t i = 0; i < N; ++i) {
                 const auto& e = cfgs[i];
 
-                instances[i].instance = reinterpret_cast<USART_TypeDef*>(e.peripheral);
                 instances[i].errors = ErrorCounters{};
                 instances[i].last_error_code = HAL_UART_ERROR_NONE;
                 instances[i].was_aborted = false;
@@ -1171,14 +1140,11 @@ struct UARTDomain {
                 instances[i].rx_idle_size = nullptr;
                 instances[i].rx_idle_callback = nullptr;
 
-                // ENABLE CLOCKS
                 enable_uart_clock(e.peripheral);
 
-                // HAL UART PARAMETERS
                 auto& huart = instances[i].huart;
-                huart.Instance = instances[i].instance;
+                huart.Instance = e.peripheral.regs();
 
-                // Conditional TX DMA link
                 if (e.dma_tx_idx.has_value()) {
                     auto& dma_tx = dma_peripherals[*e.dma_tx_idx];
                     huart.hdmatx = &dma_tx.dma;
@@ -1186,7 +1152,6 @@ struct UARTDomain {
                     HAL_DMA_Init(huart.hdmatx);
                 }
 
-                // Conditional RX DMA link
                 if (e.dma_rx_idx.has_value()) {
                     auto& dma_rx = dma_peripherals[*e.dma_rx_idx];
                     huart.hdmarx = &dma_rx.dma;
@@ -1203,30 +1168,22 @@ struct UARTDomain {
                 huart.Init.OverSampling =
                     UARTConfigTypes::translate_oversampling(e.config.oversampling);
 
-                // Hardware flow control (RTS/CTS) not needed
                 huart.Init.HwFlowCtl = UART_HWCONTROL_NONE;
-
                 huart.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
-                // We use division by 1 in order to achieve all possible baudrates of
-                // UARTConfigTypes::BaudRate
                 huart.Init.ClockPrescaler = UART_PRESCALER_DIV1;
-                // This disables all advanced features: auto-baudrate, TX/RX swap/inversion, etc
                 huart.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
 
-                // INITIALIZE
                 if (HAL_UART_Init(&huart) != HAL_OK) {
                     PANIC("Unable to init UART peripheral");
                     return;
                 }
 
-                // Initalize interruptions only if dma provided
                 if (e.dma_tx_idx.has_value() || e.dma_rx_idx.has_value()) {
-                    IRQn_Type irqn = get_irqn(e.peripheral);
-                    HAL_NVIC_SetPriority(irqn, 1, 0);
-                    HAL_NVIC_EnableIRQ(irqn);
+                    HAL_NVIC_SetPriority(e.peripheral.irqn, 1, 0);
+                    HAL_NVIC_EnableIRQ(e.peripheral.irqn);
                 }
 
-                uart_instances[get_peripheral_index(e.peripheral)] = &instances[i];
+                uart_instances[e.peripheral.index] = &instances[i];
             }
         }
     };
