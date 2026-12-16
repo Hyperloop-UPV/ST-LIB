@@ -894,9 +894,6 @@ struct UARTDomain {
                 uart_instance.circular_rx.is_active = false;
                 uart_instance.circular_rx.buffer = nullptr;
                 uart_instance.circular_rx.capacity = 0;
-                if (status != HAL_BUSY) {
-                    CLEAR_BIT(uart_instance.huart.Instance->CR3, USART_CR3_DMAR);
-                }
             }
             return check_status(status);
         }
@@ -1304,9 +1301,6 @@ struct UARTDomain {
                 disable_dma_ht_it(uart_instance.huart.hdmarx);
             } else {
                 uart_instance.rx_operation_flag = nullptr;
-                if (status != HAL_BUSY) {
-                    CLEAR_BIT(uart_instance.huart.Instance->CR3, USART_CR3_DMAR);
-                }
             }
             return check_status(status);
         }
