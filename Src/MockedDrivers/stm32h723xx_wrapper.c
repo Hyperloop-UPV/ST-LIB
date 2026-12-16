@@ -76,3 +76,25 @@ SPI_TypeDef* SPI3 = &SPI3_struct;
 SPI_TypeDef* SPI4 = &SPI4_struct;
 SPI_TypeDef* SPI5 = &SPI5_struct;
 SPI_TypeDef* SPI6 = &SPI6_struct;
+
+static USART_TypeDef USART1_struct;
+static USART_TypeDef USART2_struct;
+static USART_TypeDef USART3_struct;
+static USART_TypeDef UART4_struct;
+static USART_TypeDef UART5_struct;
+static USART_TypeDef USART6_struct;
+static USART_TypeDef UART7_struct;
+static USART_TypeDef UART8_struct;
+static USART_TypeDef UART9_struct;
+static USART_TypeDef USART10_struct;
+
+USART_TypeDef* USART1 = &USART1_struct;
+USART_TypeDef* USART2 = &USART2_struct;
+USART_TypeDef* USART3 = &USART3_struct;
+USART_TypeDef* UART4 = &UART4_struct;
+USART_TypeDef* UART5 = &UART5_struct;
+USART_TypeDef* USART6 = &USART6_struct;
+USART_TypeDef* UART7 = &UART7_struct;
+USART_TypeDef* UART8 = &UART8_struct;
+USART_TypeDef* UART9 = &UART9_struct;
+USART_TypeDef* USART10 = &USART10_struct;

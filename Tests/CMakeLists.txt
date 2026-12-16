@@ -25,6 +25,7 @@ add_executable(${STLIB_TEST_EXECUTABLE}
     ${CMAKE_CURRENT_LIST_DIR}/../Src/HALAL/Services/InfoWarning/InfoWarning.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../Src/HALAL/Services/Time/RTC.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../Src/HALAL/Models/SPI/SPI2.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../Src/HALAL/Models/UART/UART2.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../Src/HALAL/Models/DMA/DMA2.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../Src/HALAL/Services/DFSDM/DFSDM.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../Src/ST-LIB_HIGH/Protections/FaultController.cpp
@@ -36,6 +37,7 @@ add_executable(${STLIB_TEST_EXECUTABLE}
     ${CMAKE_CURRENT_LIST_DIR}/adc_sensor_test.cpp
     ${CMAKE_CURRENT_LIST_DIR}/diagnostics_test.cpp
     ${CMAKE_CURRENT_LIST_DIR}/spi2_test.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/uart2_test.cpp
     ${CMAKE_CURRENT_LIST_DIR}/dma2_test.cpp
     ${CMAKE_CURRENT_LIST_DIR}/dfsdm_test.cpp
     ${CMAKE_CURRENT_LIST_DIR}/Time/common_tests.cpp
