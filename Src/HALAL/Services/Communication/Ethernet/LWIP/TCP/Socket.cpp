@@ -356,18 +356,25 @@ bool Socket::try_send_immediately(Order& order) {
         return false;
     }
 
-    const size_t order_size = order.get_size();
-    if (order_size == 0 || order_size > TCP_SND_BUF ||
-        order_size > tcp_sndbuf(socket_control_block)) {
+    const uint16_t order_id = order.get_id();
+    const size_t payload_size = order.get_size();
+    const size_t frame_size = payload_size + sizeof(order_id);
+    if (frame_size > TCP_SND_BUF || frame_size > tcp_sndbuf(socket_control_block)) {
         return false;
     }
-
     uint8_t* order_buffer = order.build();
-    if (order_buffer == nullptr) {
+    if (payload_size > 0 && order_buffer == nullptr) {
         return false;
     }
-
-    err_t error = tcp_write(socket_control_block, order_buffer, order_size, TCP_WRITE_FLAG_COPY);
+    if (frame_size > 256) {
+        return false;
+    }
+    uint8_t frame[256];
+    memcpy(frame, &order_id, sizeof(order_id));
+    if (payload_size > 0) {
+        memcpy(frame + sizeof(order_id), order_buffer, payload_size);
+    }
+    err_t error = tcp_write(socket_control_block, frame, frame_size, TCP_WRITE_FLAG_COPY);
     if (error == ERR_OK) {
         if (socket_control_block != nullptr) {
             tcp_output(socket_control_block);
@@ -404,29 +411,38 @@ bool Socket::send_order(Order& order) {
 }
 
 bool Socket::add_order_to_queue(Order& order) {
-    if (state != Socket::SocketState::CONNECTED || socket_control_block == nullptr) {
+    if (state != CONNECTED || socket_control_block == nullptr) {
         return false;
     }
-
     if (tx_packet_buffer.size() >= MAX_TX_QUEUE_DEPTH) {
         return false;
     }
 
-    const size_t order_size = order.get_size();
-    if (order_size == 0 || order_size > TCP_SND_BUF) {
+    const uint16_t order_id = order.get_id();
+    const size_t payload_size = order.get_size();
+    const size_t frame_size = payload_size + sizeof(order_id);
+    if (frame_size > TCP_SND_BUF) {
+        return false;
+    }
+    uint8_t* order_buffer = order.build();
+    if (payload_size > 0 && order_buffer == nullptr) {
         return false;
     }
 
-    uint8_t* order_buffer = order.build();
-    pbuf* packet = pbuf_alloc(PBUF_RAW, order_size, PBUF_RAM);
+    pbuf* packet = pbuf_alloc(PBUF_RAW, frame_size, PBUF_RAM);
     if (packet == nullptr) {
         return false;
     }
-    if (pbuf_take(packet, order_buffer, order_size) != ERR_OK) {
+    if (pbuf_take(packet, &order_id, sizeof(order_id)) != ERR_OK) {
         pbuf_free(packet);
         return false;
     }
-    Socket::tx_packet_buffer.push(packet);
+    if (payload_size > 0 &&
+        pbuf_take_at(packet, order_buffer, payload_size, sizeof(order_id)) != ERR_OK) {
+        pbuf_free(packet);
+        return false;
+    }
+    tx_packet_buffer.push(packet);
     return true;
 }
 
