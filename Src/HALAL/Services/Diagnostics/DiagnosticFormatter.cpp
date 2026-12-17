@@ -105,11 +105,17 @@ bool format_numeric_value(
         buffer[length] = '\0';
         return length == text_length;
     }
-    case Protections::SampleEncoding::SIGNED:
+    case Protections::SampleEncoding::INT8:
+    case Protections::SampleEncoding::INT16:
+    case Protections::SampleEncoding::INT32:
+    case Protections::SampleEncoding::INT64:
         bytes_written =
             snprintf(buffer, buffer_size, "%lld", static_cast<long long>(value.signed_value));
         break;
-    case Protections::SampleEncoding::UNSIGNED:
+    case Protections::SampleEncoding::UINT8:
+    case Protections::SampleEncoding::UINT16:
+    case Protections::SampleEncoding::UINT32:
+    case Protections::SampleEncoding::UINT64:
         bytes_written = snprintf(
             buffer,
             buffer_size,
