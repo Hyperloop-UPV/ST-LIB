@@ -36,17 +36,24 @@ public:
         if (is_disconnected || udp_control_block == nullptr) {
             return false;
         }
-        const size_t packet_size = packet.get_size();
+        const uint16_t packet_id = packet.get_id();
+        const size_t payload_size = packet.get_size();
+        const size_t frame_size = sizeof(packet_id) + payload_size;
         uint8_t* packet_buffer = packet.build();
-        if (packet_buffer == nullptr || packet_size == 0) {
+        if (payload_size > 0 && packet_buffer == nullptr) {
             return false;
         }
 
-        struct pbuf* tx_buffer = pbuf_alloc(PBUF_TRANSPORT, packet_size, PBUF_RAM);
+        struct pbuf* tx_buffer = pbuf_alloc(PBUF_TRANSPORT, frame_size, PBUF_RAM);
         if (tx_buffer == nullptr) {
             return false;
         }
-        if (pbuf_take(tx_buffer, packet_buffer, packet_size) != ERR_OK) {
+        if (pbuf_take(tx_buffer, &packet_id, sizeof(packet_id)) != ERR_OK) {
+            pbuf_free(tx_buffer);
+            return false;
+        }
+        if (payload_size > 0 &&
+            pbuf_take_at(tx_buffer, packet_buffer, payload_size, sizeof(packet_id)) != ERR_OK) {
             pbuf_free(tx_buffer);
             return false;
         }
