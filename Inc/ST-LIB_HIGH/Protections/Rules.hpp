@@ -313,8 +313,11 @@ time_accumulation_above(T fault_threshold, float window_seconds) {
 template <EqualityComparableSample T>
 constexpr expected<RuleDefinition<T>, RuleConfigError>
 time_accumulation(T threshold, float window_seconds, RuleKind condition, bool is_fault, T second_threshold = {}) {
-    if (window_seconds <= 0.0f) {
+    if (!(window_seconds > 0.0f)) {
         return unexpected(RuleConfigError::INVALID_WINDOW);
+    }
+    if (condition == RuleKind::RANGE && !(threshold < second_threshold)) {
+        return unexpected(RuleConfigError::INVALID_RANGE_THRESHOLDS);
     }
     return RuleDefinition<T>{TimeAccumulationRuleConfig<T>{
         .fault_threshold = threshold,
