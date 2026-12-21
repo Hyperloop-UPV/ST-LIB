@@ -95,7 +95,6 @@ using DomainsCtx = BuildCtx<
     SPIDomain,
     DigitalOutputDomain,
     DigitalInputDomain,
-    MdmaPacketDomain,
     SdDomain,
     EthernetDomain,
     ADCDomain,
@@ -216,7 +215,6 @@ public:
         constexpr std::size_t spiN = domain_size<SPIDomain>();
         constexpr std::size_t doutN = domain_size<DigitalOutputDomain>();
         constexpr std::size_t dinN = domain_size<DigitalInputDomain>();
-        constexpr std::size_t mdmaPacketN = domain_size<MdmaPacketDomain>();
         constexpr std::size_t sdN = domain_size<SdDomain>();
         constexpr std::size_t ethN = domain_size<EthernetDomain>();
         constexpr std::size_t dmaN = domain_size<DMADomain>() + adc_dma_extraN + dfsdm_dma_extraN;
@@ -232,7 +230,6 @@ public:
             std::array<SPIDomain::Config, spiN> spi_cfgs;
             std::array<DigitalOutputDomain::Config, doutN> dout_cfgs;
             std::array<DigitalInputDomain::Config, dinN> din_cfgs;
-            std::array<MdmaPacketDomain::Config, mdmaPacketN> mdma_packet_cfgs;
             std::array<SdDomain::Config, sdN> sd_cfgs;
             std::array<EthernetDomain::Config, ethN> eth_cfgs;
             std::array<ADCDomain::Config, adcN> adc_cfgs;
@@ -257,9 +254,6 @@ public:
                 ),
             .din_cfgs =
                 DigitalInputDomain::template build<dinN>(ctx.template span<DigitalInputDomain>()),
-            .mdma_packet_cfgs =
-                MdmaPacketDomain::template build<mdmaPacketN>(ctx.template span<MdmaPacketDomain>()
-                ),
             .sd_cfgs = SdDomain::template build<sdN>(ctx.template span<SdDomain>()),
             .eth_cfgs = EthernetDomain::template build<ethN>(ctx.template span<EthernetDomain>()),
             .adc_cfgs = adc_cfgs,
@@ -281,7 +275,6 @@ public:
         constexpr std::size_t spiN = domain_size<SPIDomain>();
         constexpr std::size_t doutN = domain_size<DigitalOutputDomain>();
         constexpr std::size_t dinN = domain_size<DigitalInputDomain>();
-        constexpr std::size_t mdmaPacketN = domain_size<MdmaPacketDomain>();
         constexpr std::size_t sdN = domain_size<SdDomain>();
         constexpr std::size_t ethN = domain_size<EthernetDomain>();
         constexpr std::size_t adcN = domain_size<ADCDomain>();
@@ -316,10 +309,6 @@ public:
         );
         DigitalOutputDomain::Init<doutN>::init(cfg.dout_cfgs, GPIODomain::Init<gpioN>::instances);
         DigitalInputDomain::Init<dinN>::init(cfg.din_cfgs, GPIODomain::Init<gpioN>::instances);
-        MdmaPacketDomain::Init<mdmaPacketN>::init(
-            cfg.mdma_packet_cfgs,
-            MPUDomain::Init<mpuN, cfg.mpu_cfgs>::instances
-        );
         SdDomain::Init<sdN>::init(
             cfg.sd_cfgs,
             MPUDomain::Init<mpuN, cfg.mpu_cfgs>::instances,
