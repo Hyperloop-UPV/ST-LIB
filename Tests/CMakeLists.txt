@@ -18,7 +18,6 @@ message(STATUS "Generating test executable for ST-LIB")
 
 add_executable(${STLIB_TEST_EXECUTABLE}
     ${CMAKE_CURRENT_LIST_DIR}/../Src/HALAL/Models/Packets/Packet.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/../Src/HALAL/Models/Packets/Order.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../Src/ST-LIB_LOW/StateMachine/StateOrder.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../Src/HALAL/Services/Diagnostics/DiagnosticFormatter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../Src/HALAL/Services/Diagnostics/DiagnosticSinks.cpp
