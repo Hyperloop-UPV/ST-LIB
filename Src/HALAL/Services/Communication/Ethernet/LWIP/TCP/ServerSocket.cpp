@@ -291,7 +291,7 @@ bool ServerSocket::try_send_immediately(Order& order) {
         return false;
     }
     if (frame_size > 256) {
-    return false;
+        return false;
     }
     uint8_t frame[256];
     memcpy(frame, &order_id, sizeof(order_id));
