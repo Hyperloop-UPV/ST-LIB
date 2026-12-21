@@ -25,9 +25,6 @@ public:
     inline static uint16_t count = 0;
 
     bool init(uint16_t id, void* data, size_t data_size) {
-        if (data == nullptr && data_size > 0) {
-            return false;
-        }
         for (uint16_t i = 0; i < count; i++) {
             if (this == PacketPtrWarehouse[i]) {
                 this->id = id;
