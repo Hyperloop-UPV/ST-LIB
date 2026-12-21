@@ -215,6 +215,10 @@ template <ProtectionSample T> struct TimeAccumulationEvaluator {
 
         bool fault_condition = false;
         switch (config.condition_kind) {
+        case RuleKind::RANGE:
+            fault_condition = detail::is_below(sample, config.fault_threshold) ||
+                              detail::is_above(sample, config.second_threshold);
+            break;
         case RuleKind::EQUALS:
             fault_condition = detail::is_equal_to(sample, config.fault_threshold);
             break;
@@ -393,20 +397,25 @@ template <ProtectionSample T> struct TimeAccumulationRule {
             active_time_s
         );
         const RuleEdge edge = tracker.advance(state);
+        RuleSnapshot snapshot = RuleSnapshotBuilder::single_threshold(
+            RuleKind::TIME_ACCUMULATION,
+            config.condition_kind == RuleKind::RANGE ? sample : active_magnitude,
+            state,
+            edge,
+            previous_state,
+            config.fault_threshold,
+            config.warning_threshold,
+            config.time_window_s,
+            active_time_s
+        );
+        if (config.condition_kind == RuleKind::RANGE) {
+            snapshot.threshold_b = to_numeric_value(config.second_threshold);
+            snapshot.has_threshold_b = true;
+        }
         return {
             .state = state,
             .edge = edge,
-            .snapshot = RuleSnapshotBuilder::single_threshold(
-                RuleKind::TIME_ACCUMULATION,
-                active_magnitude,
-                state,
-                edge,
-                previous_state,
-                config.fault_threshold,
-                config.warning_threshold,
-                config.time_window_s,
-                active_time_s
-            ),
+            .snapshot = snapshot,
         };
     }
 
