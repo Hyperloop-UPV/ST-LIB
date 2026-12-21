@@ -39,6 +39,9 @@ public:
         const uint16_t packet_id = packet.get_id();
         const size_t payload_size = packet.get_size();
         const size_t frame_size = sizeof(packet_id) + payload_size;
+        if (frame_size > UINT16_MAX) {
+            return false;
+        }
         uint8_t* packet_buffer = packet.build();
         if (payload_size > 0 && packet_buffer == nullptr) {
             return false;

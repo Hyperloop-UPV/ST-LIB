@@ -1,34 +1,43 @@
 #pragma once
+/*
+ * ForwardOrder.hpp
+ *
+ * Receives an Order and forwards its full frame ([id][payload]) to another TCP Socket.
+ */
 
-#include "HALAL/Services/Communication/Ethernet/LWIP/TCP/Socket.hpp"
 #include "HALAL/Models/Packets/Order.hpp"
+#include "HALAL/Services/Communication/Ethernet/LWIP/TCP/Socket.hpp"
+
+#ifdef HAL_ETH_MODULE_ENABLED
 
 class ForwardOrder {
 public:
-    Order order;
-    Socket& forwarding_socket;
-    struct pbuf* packet = nullptr;
-    ForwardOrder(uint16_t id, Socket& forwarder, void* data = nullptr, size_t data_size = 0)
-        : order(id, nullptr, data, data_size), forwarding_socket(forwarder) {}
+    Order order{};
+    Socket* forwarding_socket = nullptr;
+
+    bool init(
+        uint16_t id,
+        Socket& forwarder,
+        void (*callback)(void) = nullptr,
+        void* data = nullptr,
+        size_t data_size = 0
+    ) {
+        forwarding_socket = &forwarder;
+        return order.init(id, callback, data, data_size);
+    }
 
     template <typename T>
-    ForwardOrder(uint16_t id, Socket& forwarder, T* data_struct)
-        : order(id, nullptr, static_cast<void*>(data_struct), sizeof(T)),
-          forwarding_socket(forwarder) {}
+    bool init(uint16_t id, Socket& forwarder, void (*callback)(void), T* data_struct) {
+        forwarding_socket = &forwarder;
+        return order.init(id, callback, data_struct);
+    }
 
-    void process() {}
-
-    void parse(OrderProtocol* socket, uint8_t* data) {
-        (void)socket;
-        if (packet == nullptr) {
-            packet = pbuf_alloc(PBUF_TRANSPORT, order.get_size(), PBUF_RAM);
-            if (packet == nullptr) {
-                return;
-            }
+    bool forward() {
+        if (forwarding_socket == nullptr) {
+            return false;
         }
-        pbuf_ref(packet); // Keep buffer alive
-        pbuf_take(packet, data, order.get_size());
-        forwarding_socket.tx_packet_buffer.push(packet);
-        forwarding_socket.send();
+        return forwarding_socket->send_order(order);
     }
 };
+
+#endif
