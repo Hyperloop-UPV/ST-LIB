@@ -36,9 +36,6 @@ public:
         void* data = nullptr,
         size_t data_size = 0
     ) {
-        if (data == nullptr && data_size > 0) {
-            return false;
-        }
         for (uint16_t i = 0; i < count; i++) {
             if (this == OrderPtrWarehouse[i]) {
                 packet.id = id;
