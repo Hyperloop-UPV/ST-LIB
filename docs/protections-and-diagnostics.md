@@ -65,16 +65,15 @@ Protections are compile-time board requests. A protection request:
 - is passed to `Board<...>` with the rest of the board request objects
 
 Rules are created through the factories in `Protections::Rules` and passed to
-`Protections::protection<"name", source>(...)`.
+`Protections::protection<id, source>(...)`.
 
-Available rule factories:
+Available rule factories (each has a fault version, a `*_warning` version, and an optional `window_seconds` argument for time accumulation):
 
-- `Rules::below(...)`
-- `Rules::above(...)`
-- `Rules::range(...)`
-- `Rules::equals(...)`
-- `Rules::not_equals(...)`
-- `Rules::time_accumulation(...)`
+- `Rules::below(...)` / `Rules::below_warning(...)`
+- `Rules::above(...)` / `Rules::above_warning(...)`
+- `Rules::range(...)` / `Rules::range_warning(...)`
+- `Rules::equals(...)` / `Rules::equals_warning(...)`
+- `Rules::not_equals(...)` / `Rules::not_equals_warning(...)`
 
 Rule factories return `std::expected`; `Protections::protection(...)` unwraps them while building
 the compile-time declaration. Invalid declarations fail during build or constant evaluation instead
@@ -83,29 +82,38 @@ of creating a partial runtime registry.
 Current rule signatures are:
 
 ```cpp
-Rules::below(fault_threshold)
-Rules::below(fault_threshold, warning_threshold)
+Rules::below(threshold)
+Rules::below(threshold, window_seconds)
+Rules::below_warning(threshold)
+Rules::below_warning(threshold, window_seconds)
 
-Rules::above(fault_threshold)
-Rules::above(fault_threshold, warning_threshold)
+Rules::above(threshold)
+Rules::above(threshold, window_seconds)
+Rules::above_warning(threshold)
+Rules::above_warning(threshold, window_seconds)
 
-Rules::range(low_fault, high_fault)
-Rules::range(low_fault, high_fault, low_warning, high_warning)
+Rules::range(low, high)
+Rules::range(low, high, window_seconds)
+Rules::range_warning(low, high)
+Rules::range_warning(low, high, window_seconds)
 
 Rules::equals(value)
-Rules::not_equals(value)
+Rules::equals(value, window_seconds)
+Rules::equals_warning(value)
+Rules::equals_warning(value, window_seconds)
 
-Rules::time_accumulation(fault_threshold, window_seconds)
-Rules::time_accumulation(fault_threshold, warning_threshold, window_seconds)
+Rules::not_equals(value)
+Rules::not_equals(value, window_seconds)
+Rules::not_equals_warning(value)
+Rules::not_equals_warning(value, window_seconds)
 ```
 
-`Rules::time_accumulation(...)` has these semantics:
+Timed rule overloads (`window_seconds > 0.0f`) have these semantics:
 
-- it is intended for floating-point samples
-- it evaluates `abs(sample)`
-- it measures continuous active time, not an integral over samples
-- it resets the accumulated active time when the triggering condition clears
-- it uses `Scheduler::get_global_tick()`, so it does not depend on the `while (1)` iteration rate
+- they evaluate the rule's own condition (`BELOW`, `ABOVE`, `RANGE`, `EQUALS`, `NOT_EQUALS`)
+- they measure continuous active time, not an integral over samples
+- they reset the accumulated active time when the triggering condition clears
+- they use `Scheduler::get_global_tick()`, so they do not depend on the `while (1)` iteration rate
 
 ### 1.3 Protection Lifecycle
 
@@ -130,11 +138,11 @@ using namespace ST_LIB;
 
 constexpr auto led = DigitalOutputDomain::DigitalOutput(PF13);
 
-float bus_voltage = 0.0f;
-
-inline constexpr auto bus_voltage_protection = Protections::protection<"bus_voltage", bus_voltage>(
-    Protections::Rules::below(350.0f, 370.0f),
-    Protections::Rules::time_accumulation(20.0f, 15.0f, 0.5f)
+constexpr uint16_t bus_voltage_id = 1001;
+inline constexpr auto bus_voltage_protection = Protections::protection<bus_voltage_id, bus_voltage>(
+    Protections::Rules::below(350.0f),
+    Protections::Rules::below_warning(370.0f),
+    Protections::Rules::above(420.0f, 0.5f)
 );
 
 using MainBoard = Board<DefaultFaultPolicy, bus_voltage_protection, led>;
@@ -331,7 +339,7 @@ The key boundaries are:
 
 Public API:
 
-- `Protections::protection<"name", source>(...)`
+- `Protections::protection<id, source>(...)`
 - `Board::ProtectionEngine`
 - `Board::evaluate_protections()`
 - `Protections::Rules::*`

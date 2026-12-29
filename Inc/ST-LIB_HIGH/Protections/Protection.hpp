@@ -105,20 +105,10 @@ public:
         snapshot.sample_encoding = sample_encoding_for<T>();
         snapshot.observed_value = to_numeric_value(observed);
         snapshot.has_threshold_b = true;
-        snapshot.uses_warning_threshold = should_use_warning_threshold(
-            current_state,
-            edge,
-            previous_state,
-            config.low_warning.has_value() && config.high_warning.has_value()
-        );
-        snapshot.threshold_a = to_numeric_value(
-            snapshot.uses_warning_threshold ? config.low_warning.value_or(config.low_fault)
-                                            : config.low_fault
-        );
-        snapshot.threshold_b = to_numeric_value(
-            snapshot.uses_warning_threshold ? config.high_warning.value_or(config.high_fault)
-                                            : config.high_fault
-        );
+        snapshot.uses_warning_threshold =
+            should_use_warning_threshold(current_state, edge, previous_state, !config.is_fault);
+        snapshot.threshold_a = to_numeric_value(config.low);
+        snapshot.threshold_b = to_numeric_value(config.high);
         return snapshot;
     }
 
@@ -138,11 +128,7 @@ private:
 template <ComparableSample T> struct BelowEvaluator {
     static constexpr RuleState compute(const T& sample, const BelowRuleConfig<T>& config) {
         if (detail::is_below(sample, config.fault_threshold)) {
-            return RuleState::FAULT;
-        }
-        if (config.warning_threshold.has_value() &&
-            detail::is_below(sample, config.warning_threshold.value())) {
-            return RuleState::WARNING;
+            return config.is_fault ? RuleState::FAULT : RuleState::WARNING;
         }
         return RuleState::NORMAL;
     }
@@ -151,11 +137,7 @@ template <ComparableSample T> struct BelowEvaluator {
 template <ComparableSample T> struct AboveEvaluator {
     static constexpr RuleState compute(const T& sample, const AboveRuleConfig<T>& config) {
         if (detail::is_above(sample, config.fault_threshold)) {
-            return RuleState::FAULT;
-        }
-        if (config.warning_threshold.has_value() &&
-            detail::is_above(sample, config.warning_threshold.value())) {
-            return RuleState::WARNING;
+            return config.is_fault ? RuleState::FAULT : RuleState::WARNING;
         }
         return RuleState::NORMAL;
     }
@@ -163,14 +145,8 @@ template <ComparableSample T> struct AboveEvaluator {
 
 template <ComparableSample T> struct RangeEvaluator {
     static constexpr RuleState compute(const T& sample, const RangeRuleConfig<T>& config) {
-        if (detail::is_below(sample, config.low_fault) ||
-            detail::is_above(sample, config.high_fault)) {
-            return RuleState::FAULT;
-        }
-        if (config.low_warning.has_value() && config.high_warning.has_value() &&
-            (detail::is_below(sample, config.low_warning.value()) ||
-             detail::is_above(sample, config.high_warning.value()))) {
-            return RuleState::WARNING;
+        if (detail::is_below(sample, config.low) || detail::is_above(sample, config.high)) {
+            return config.is_fault ? RuleState::FAULT : RuleState::WARNING;
         }
         return RuleState::NORMAL;
     }
@@ -178,18 +154,23 @@ template <ComparableSample T> struct RangeEvaluator {
 
 template <EqualityComparableSample T> struct EqualsEvaluator {
     static constexpr RuleState compute(const T& sample, const EqualsRuleConfig<T>& config) {
-        return detail::is_equal_to(sample, config.expected) ? RuleState::FAULT : RuleState::NORMAL;
+        if (detail::is_equal_to(sample, config.expected)) {
+            return config.is_fault ? RuleState::FAULT : RuleState::WARNING;
+        }
+        return RuleState::NORMAL;
     }
 };
 
 template <EqualityComparableSample T> struct NotEqualsEvaluator {
     static constexpr RuleState compute(const T& sample, const NotEqualsRuleConfig<T>& config) {
-        return detail::is_not_equal_to(sample, config.expected) ? RuleState::FAULT
-                                                                : RuleState::NORMAL;
+        if (detail::is_not_equal_to(sample, config.expected)) {
+            return config.is_fault ? RuleState::FAULT : RuleState::WARNING;
+        }
+        return RuleState::NORMAL;
     }
 };
 
-template <FloatingSample T> struct TimeAccumulationEvaluator {
+template <ProtectionSample T> struct TimeAccumulationEvaluator {
     static RuleState compute(
         const T& sample,
         const TimeAccumulationRuleConfig<T>& config,
@@ -208,12 +189,31 @@ template <FloatingSample T> struct TimeAccumulationEvaluator {
 
         active_magnitude = detail::absolute_value(sample);
 
-        if (detail::is_above(active_magnitude, config.fault_threshold)) {
+        bool fault_condition = false;
+        switch (config.condition_kind) {
+        case RuleKind::RANGE:
+            fault_condition = detail::is_below(sample, config.fault_threshold) ||
+                              detail::is_above(sample, config.second_threshold);
+            break;
+        case RuleKind::EQUALS:
+            fault_condition = detail::is_equal_to(sample, config.fault_threshold);
+            break;
+        case RuleKind::NOT_EQUALS:
+            fault_condition = detail::is_not_equal_to(sample, config.fault_threshold);
+            break;
+        case RuleKind::BELOW:
+            fault_condition = detail::is_below(sample, config.fault_threshold);
+            break;
+        case RuleKind::ABOVE:
+        default:
+            fault_condition = detail::is_above(sample, config.fault_threshold);
+            break;
+        }
+        if (fault_condition) {
             fault_active_time_us += elapsed_us;
         } else {
             fault_active_time_us = 0;
         }
-
         if (config.warning_threshold.has_value() &&
             detail::is_above(active_magnitude, config.warning_threshold.value())) {
             warning_active_time_us += elapsed_us;
@@ -223,12 +223,7 @@ template <FloatingSample T> struct TimeAccumulationEvaluator {
 
         if (fault_active_time_us >= configured_window_us) {
             active_time_s = static_cast<float>(fault_active_time_us) / 1'000'000.0f;
-            return RuleState::FAULT;
-        }
-        if (config.warning_threshold.has_value() &&
-            warning_active_time_us >= configured_window_us) {
-            active_time_s = static_cast<float>(warning_active_time_us) / 1'000'000.0f;
-            return RuleState::WARNING;
+            return config.is_fault ? RuleState::FAULT : RuleState::WARNING;
         }
 
         active_time_s =
@@ -258,7 +253,7 @@ template <ComparableSample T> struct BelowRule {
                 edge,
                 previous_state,
                 config.fault_threshold,
-                config.warning_threshold
+                config.is_fault ? optional<T>{} : optional<T>{config.fault_threshold}
             ),
         };
     }
@@ -282,7 +277,7 @@ template <ComparableSample T> struct AboveRule {
                 edge,
                 previous_state,
                 config.fault_threshold,
-                config.warning_threshold
+                config.is_fault ? optional<T>{} : optional<T>{config.fault_threshold}
             ),
         };
     }
@@ -352,7 +347,7 @@ template <EqualityComparableSample T> struct NotEqualsRule {
     }
 };
 
-template <FloatingSample T> struct TimeAccumulationRule {
+template <ProtectionSample T> struct TimeAccumulationRule {
     TimeAccumulationRule() = default;
 
     explicit TimeAccumulationRule(TimeAccumulationRuleConfig<T> config) : config(config) {
@@ -378,20 +373,25 @@ template <FloatingSample T> struct TimeAccumulationRule {
             active_time_s
         );
         const RuleEdge edge = tracker.advance(state);
+        RuleSnapshot snapshot = RuleSnapshotBuilder::single_threshold(
+            RuleKind::TIME_ACCUMULATION,
+            config.condition_kind == RuleKind::RANGE ? sample : active_magnitude,
+            state,
+            edge,
+            previous_state,
+            config.fault_threshold,
+            config.warning_threshold,
+            config.time_window_s,
+            active_time_s
+        );
+        if (config.condition_kind == RuleKind::RANGE) {
+            snapshot.threshold_b = to_numeric_value(config.second_threshold);
+            snapshot.has_threshold_b = true;
+        }
         return {
             .state = state,
             .edge = edge,
-            .snapshot = RuleSnapshotBuilder::single_threshold(
-                RuleKind::TIME_ACCUMULATION,
-                active_magnitude,
-                state,
-                edge,
-                previous_state,
-                config.fault_threshold,
-                config.warning_threshold,
-                config.time_window_s,
-                active_time_s
-            ),
+            .snapshot = snapshot,
         };
     }
 
@@ -406,18 +406,6 @@ template <FloatingSample T> struct TimeAccumulationRule {
     float active_time_s{0.0f};
 };
 
-template <ProtectionSample T, bool IsFloating = FloatingSample<T>>
-struct TimeAccumulationRuleSelector {
-    using type = std::monostate;
-};
-
-template <ProtectionSample T> struct TimeAccumulationRuleSelector<T, true> {
-    using type = TimeAccumulationRule<T>;
-};
-
-template <ProtectionSample T>
-using TimeAccumulationRuleModel = typename TimeAccumulationRuleSelector<T>::type;
-
 template <ProtectionSample T> struct RuleModel {
     RuleKind kind{RuleKind::BELOW};
     BelowRule<T> below{};
@@ -425,7 +413,7 @@ template <ProtectionSample T> struct RuleModel {
     RangeRule<T> range{};
     EqualsRule<T> equals{};
     NotEqualsRule<T> not_equals{};
-    TimeAccumulationRuleModel<T> time_accumulation{};
+    TimeAccumulationRule<T> time_accumulation{};
 
     RuleEvaluation evaluate(const T& sample) {
         switch (kind) {
@@ -440,11 +428,7 @@ template <ProtectionSample T> struct RuleModel {
         case RuleKind::NOT_EQUALS:
             return not_equals.evaluate(sample);
         case RuleKind::TIME_ACCUMULATION:
-            if constexpr (FloatingSample<T>) {
-                return time_accumulation.evaluate(sample);
-            } else {
-                std::unreachable();
-            }
+            return time_accumulation.evaluate(sample);
         }
         std::unreachable();
     }
@@ -475,14 +459,10 @@ inline RuleModel<T> make_rule_model(const RuleDefinition<T>& definition) {
         model.not_equals.config = std::get<NotEqualsRuleConfig<T>>(definition);
         return model;
     case 5:
-        if constexpr (FloatingSample<T>) {
-            model.kind = RuleKind::TIME_ACCUMULATION;
-            model.time_accumulation =
-                TimeAccumulationRule<T>{std::get<TimeAccumulationRuleConfig<T>>(definition)};
-            return model;
-        } else {
-            std::unreachable();
-        }
+        model.kind = RuleKind::TIME_ACCUMULATION;
+        model.time_accumulation =
+            TimeAccumulationRule<T>{std::get<TimeAccumulationRuleConfig<T>>(definition)};
+        return model;
     default:
         std::unreachable();
     }
@@ -497,14 +477,14 @@ public:
     );
 
     Protection(
-        const char* name,
+        uint16_t measurement_id,
         Source source,
         const std::array<RuleDefinition<T>, RuleCount>& definitions
     )
-        : name(name), source(source), definitions(definitions),
+        : measurement_id(measurement_id), source(source), definitions(definitions),
           rules(make_rule_models(definitions, std::make_index_sequence<RuleCount>{})) {}
 
-    const char* get_name() const { return name; }
+    uint16_t get_measurement_id() const { return measurement_id; }
     void initialize() {}
 
     ProtectionEvaluation evaluate() {
@@ -555,7 +535,7 @@ private:
         return {make_rule_model(definitions[Indices])...};
     }
 
-    const char* name{nullptr};
+    uint16_t measurement_id;
     Source source;
     std::array<RuleDefinition<T>, RuleCount> definitions{};
     std::array<RuleModel<T>, RuleCount> rules{};
