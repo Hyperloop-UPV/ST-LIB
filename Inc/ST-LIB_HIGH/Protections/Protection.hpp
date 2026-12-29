@@ -105,20 +105,10 @@ public:
         snapshot.sample_encoding = sample_encoding_for<T>();
         snapshot.observed_value = to_numeric_value(observed);
         snapshot.has_threshold_b = true;
-        snapshot.uses_warning_threshold = should_use_warning_threshold(
-            current_state,
-            edge,
-            previous_state,
-            config.low_warning.has_value() && config.high_warning.has_value()
-        );
-        snapshot.threshold_a = to_numeric_value(
-            snapshot.uses_warning_threshold ? config.low_warning.value_or(config.low_fault)
-                                            : config.low_fault
-        );
-        snapshot.threshold_b = to_numeric_value(
-            snapshot.uses_warning_threshold ? config.high_warning.value_or(config.high_fault)
-                                            : config.high_fault
-        );
+        snapshot.uses_warning_threshold =
+            should_use_warning_threshold(current_state, edge, previous_state, !config.is_fault);
+        snapshot.threshold_a = to_numeric_value(config.low);
+        snapshot.threshold_b = to_numeric_value(config.high);
         return snapshot;
     }
 
@@ -138,11 +128,7 @@ private:
 template <ComparableSample T> struct BelowEvaluator {
     static constexpr RuleState compute(const T& sample, const BelowRuleConfig<T>& config) {
         if (detail::is_below(sample, config.fault_threshold)) {
-            return RuleState::FAULT;
-        }
-        if (config.warning_threshold.has_value() &&
-            detail::is_below(sample, config.warning_threshold.value())) {
-            return RuleState::WARNING;
+            return config.is_fault ? RuleState::FAULT : RuleState::WARNING;
         }
         return RuleState::NORMAL;
     }
@@ -151,11 +137,7 @@ template <ComparableSample T> struct BelowEvaluator {
 template <ComparableSample T> struct AboveEvaluator {
     static constexpr RuleState compute(const T& sample, const AboveRuleConfig<T>& config) {
         if (detail::is_above(sample, config.fault_threshold)) {
-            return RuleState::FAULT;
-        }
-        if (config.warning_threshold.has_value() &&
-            detail::is_above(sample, config.warning_threshold.value())) {
-            return RuleState::WARNING;
+            return config.is_fault ? RuleState::FAULT : RuleState::WARNING;
         }
         return RuleState::NORMAL;
     }
@@ -163,14 +145,8 @@ template <ComparableSample T> struct AboveEvaluator {
 
 template <ComparableSample T> struct RangeEvaluator {
     static constexpr RuleState compute(const T& sample, const RangeRuleConfig<T>& config) {
-        if (detail::is_below(sample, config.low_fault) ||
-            detail::is_above(sample, config.high_fault)) {
-            return RuleState::FAULT;
-        }
-        if (config.low_warning.has_value() && config.high_warning.has_value() &&
-            (detail::is_below(sample, config.low_warning.value()) ||
-             detail::is_above(sample, config.high_warning.value()))) {
-            return RuleState::WARNING;
+        if (detail::is_below(sample, config.low) || detail::is_above(sample, config.high)) {
+            return config.is_fault ? RuleState::FAULT : RuleState::WARNING;
         }
         return RuleState::NORMAL;
     }
@@ -277,7 +253,7 @@ template <ComparableSample T> struct BelowRule {
                 edge,
                 previous_state,
                 config.fault_threshold,
-                config.warning_threshold
+                config.is_fault ? optional<T>{} : optional<T>{config.fault_threshold}
             ),
         };
     }
@@ -301,7 +277,7 @@ template <ComparableSample T> struct AboveRule {
                 edge,
                 previous_state,
                 config.fault_threshold,
-                config.warning_threshold
+                config.is_fault ? optional<T>{} : optional<T>{config.fault_threshold}
             ),
         };
     }
