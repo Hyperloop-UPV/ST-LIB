@@ -41,98 +41,95 @@ Where:
 
 ### 1.2 Declaring Protections
 
-The primary API for declaring protections is `ST_LIB::ProtectionPacket::create_protection`:
+Protections are compile-time board requests. A protection request:
+
+- has a stable name encoded in the type
+- reads from one sample source object or sample variable
+- owns a fixed set of rules declared before runtime
+- is passed to `Board<...>` with the rest of the board request objects
+
+Rules are created through the factories in `Protections::Rules` and passed to
+`Protections::protection<id, source>(...)`.
+
+Available rule factories (each has a fault version, a `*_warning` version, and an optional `window_seconds` argument for time accumulation):
+
+- `Rules::below(...)` / `Rules::below_warning(...)`
+- `Rules::above(...)` / `Rules::above_warning(...)`
+- `Rules::range(...)` / `Rules::range_warning(...)`
+- `Rules::equals(...)` / `Rules::equals_warning(...)`
+- `Rules::not_equals(...)` / `Rules::not_equals_warning(...)`
+
+Rule factories return `std::expected`; `Protections::protection(...)` unwraps them while building
+the compile-time declaration. Invalid declarations fail during build or constant evaluation instead
+of creating a partial runtime registry.
+
+Current rule signatures are:
 
 ```cpp
-ST_LIB::ProtectionPacket::create_protection<protection_id, measurement>(
-    Protections::RuleKind kind,
-    bool doFault,
-    uint64_t cooldown_micros,
-    T firstCriticalValue,
-    T secondCriticalValue = {}
-)
+Rules::below(threshold)
+Rules::below(threshold, window_seconds)
+Rules::below_warning(threshold)
+Rules::below_warning(threshold, window_seconds)
+
+Rules::above(threshold)
+Rules::above(threshold, window_seconds)
+Rules::above_warning(threshold)
+Rules::above_warning(threshold, window_seconds)
+
+Rules::range(low, high)
+Rules::range(low, high, window_seconds)
+Rules::range_warning(low, high)
+Rules::range_warning(low, high, window_seconds)
+
+Rules::equals(value)
+Rules::equals(value, window_seconds)
+Rules::equals_warning(value)
+Rules::equals_warning(value, window_seconds)
+
+Rules::not_equals(value)
+Rules::not_equals(value, window_seconds)
+Rules::not_equals_warning(value)
+Rules::not_equals_warning(value, window_seconds)
 ```
 
-Parameters:
+Timed rule overloads (`window_seconds > 0.0f`) have these semantics:
 
-- `protection_id`: 16-bit ID packed as `(position << 13) | (measurement_id & 0x1FFF)`:
-  - bits `[12:0]` = `measurement_id`
-  - bits `[15:13]` = `position` (slot/type)
-- `measurement`: global/static variable being monitored
-- `kind`: `BELOW`, `ABOVE`, `RANGE`, `EQUALS`, or `NOT_EQUALS`
-- `doFault`: `true` triggers global `FAULT`, `false` emits a `WARNING`
-- `cooldown_micros`:
-  - `0` -> instant rule (`Rules::below`, `Rules::above`, `Rules::range`, `Rules::equals`, `Rules::not_equals`, or `*_warning` when `doFault == false`)
-  - `> 0` -> time accumulation rule (`Rules::time_accumulation`, triggers only if the condition holds continuously for `cooldown_micros` microseconds)
-- `firstCriticalValue` (and `secondCriticalValue` for `RANGE`): threshold value(s)
+- they evaluate the rule's own condition (`BELOW`, `ABOVE`, `RANGE`, `EQUALS`, `NOT_EQUALS`)
+- they measure continuous active time, not an integral over samples
+- they reset the accumulated active time when the triggering condition clears
+- they use `Scheduler::get_global_tick()`, so they do not depend on the `while (1)` iteration rate
 
----
+### 1.3 Protection Lifecycle
 
-### 1.3 Helper Macros (from `ADJv3-Protections-template-project`)
+Declare protections at namespace scope and pass them to `Board`.
 
-In [`ADJv3-Protections-template-project/Core/Src/main.cpp`](https://github.com/Hyperloop-UPV/ADJv3-Protections-template-project/blob/main/Core/Src/main.cpp), protections can be declared concisely using these macros:
+The intended lifecycle is:
 
-```cpp
-// For BELOW, ABOVE, EQUALS, NOT_EQUALS
-#define Macro_create_protect(name_prote, ID_MEASURAMENT, VAR_TO_MEASUREMENT, \
-                             TYPE_PROT, WARNING_OR_FAULT, TIME_US, UNIC_CRITICAL_VAL) \
-    inline constexpr auto name_prote =                                        \
-        ST_LIB::ProtectionPacket::create_protection<                          \
-            (1 << 13) | (ID_MEASURAMENT),                                     \
-            VAR_TO_MEASUREMENT>(                                              \
-            Protections::RuleKind::TYPE_PROT,                                 \
-            WARNING_OR_FAULT,                                                 \
-            TIME_US,                                                          \
-            UNIC_CRITICAL_VAL)
+1. compile-time declaration
+2. `Board::init()`
+3. evaluation and flushing in the runtime loop
 
-// For RANGE (two bounds: FIRST_CRITICAL_VAL and LAST_CRITICAL_VAL)
-#define Macro_create_range_protect(name_prote, ID_MEASUREMENT, VAR_TO_MEASUREMENT, \
-                                   WARNING_OR_FAULT, TIME_US,                       \
-                                   FIRST_CRITICAL_VAL, LAST_CRITICAL_VAL)           \
-    inline constexpr auto name_prote =                                              \
-        ST_LIB::ProtectionPacket::create_protection<                                \
-            (1 << 13) | (ID_MEASUREMENT),                                           \
-            VAR_TO_MEASUREMENT>(                                                    \
-            Protections::RuleKind::RANGE,                                           \
-            WARNING_OR_FAULT,                                                       \
-            TIME_US,                                                                \
-            FIRST_CRITICAL_VAL,                                                     \
-            LAST_CRITICAL_VAL)
-```
+There is no runtime registration phase and no mutable protection registry. `Board` derives a
+board-specific `ProtectionEngine` type from the protection requests it receives, initializes it from
+`Board::init()`, and then starts the global fault runtime.
 
----
-
-### 1.4 Full Working Example
+### 1.4 Typical Protection Example
 
 ```cpp
 #include "ST-LIB.hpp"
-#include "ST-LIB_HIGH/Protections/ProtectionMessages.hpp"
-#include "ST-LIB_HIGH/Protections/ProtectionTypes.hpp"
-#include "ST-LIB_HIGH/Messages/Messages.hpp"
 
-float bus_voltage = 13.0f;
-float x_val = 0.0f;
-bool emergency_stop = false;
+using namespace ST_LIB;
 
-Macro_create_protect(voltage_prot, 1005, bus_voltage, BELOW, true, 100000, 12.0f);
-Macro_create_protect(stop_prot, 1004, emergency_stop, EQUALS, true, 0, true);
-Macro_create_range_protect(x_prot, 1003, x_val, true, 1000000, 0.0f, 10.0f);
+constexpr auto led = DigitalOutputDomain::DigitalOutput(PF13);
 
-constexpr ST_LIB::DigitalOutputDomain::DigitalOutput led_def{ST_LIB::PB0};
-ST_LIB::DigitalOutputDomain::Instance* led = nullptr;
+constexpr uint16_t bus_voltage_id = 1001;
+inline constexpr auto bus_voltage_protection = Protections::protection<bus_voltage_id, bus_voltage>(
+    Protections::Rules::below(350.0f),
+    Protections::Rules::below_warning(370.0f),
+    Protections::Rules::above(420.0f, 0.5f)
+);
 
-void on_fault_enter() {
-    if (led != nullptr) {
-        led->toggle();
-    }
-}
-
-using MainBoard = ST_LIB::Board<
-    ST_LIB::FaultPolicyNoMachine<on_fault_enter>,
-    led_def,
-    voltage_prot,
-    stop_prot,
-    x_prot>;
+using MainBoard = Board<DefaultFaultPolicy, bus_voltage_protection, led>;
 
 int main() {
     MainBoard::init();

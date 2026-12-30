@@ -88,18 +88,35 @@ void on_fault_enter() { fault_enter_calls++; }
 inline float monitored_value = 2.0f;
 inline constexpr uint16_t measurement_id1 = 6767;
 inline constexpr auto monitored_protection =
-    Protections::protection<measurement_id1, monitored_value>(Protections::Rules::below(1.0f, 1.5f)
-    );
+    Protections::protection<measurement_id1, monitored_value>(Protections::Rules::below(1.0f));
 using MonitoredProtectionEngine = Protections::ProtectionEngine<monitored_protection>;
 
 inline volatile float volatile_monitored_value = 2.0f;
 inline constexpr uint16_t measurement_id2 = 6967;
 inline constexpr auto volatile_monitored_protection =
     Protections::protection<measurement_id2, volatile_monitored_value>(
-        Protections::Rules::below(1.0f, 1.5f)
+        Protections::Rules::below(1.0f)
     );
 using VolatileMonitoredProtectionEngine =
     Protections::ProtectionEngine<volatile_monitored_protection>;
+
+inline float warning_monitored_value = 2.0f;
+inline constexpr uint16_t measurement_id5 = 6770;
+inline constexpr auto warning_monitored_protection =
+    Protections::protection<measurement_id5, warning_monitored_value>(
+        Protections::Rules::below_warning(1.5f)
+    );
+using WarningMonitoredProtectionEngine =
+    Protections::ProtectionEngine<warning_monitored_protection>;
+
+inline float timed_below_value = 2.0f;
+inline constexpr uint16_t measurement_id6 = 6771;
+inline constexpr auto timed_below_protection =
+    Protections::protection<measurement_id6, timed_below_value>(
+        Protections::Rules::below_warning(1.5f, 0.001f),
+        Protections::Rules::below(1.0f, 0.001f)
+    );
+using TimedBelowProtectionEngine = Protections::ProtectionEngine<timed_below_protection>;
 
 inline float time_value = 0.0f;
 inline constexpr uint16_t measurement_id3 = 6769;
@@ -518,10 +535,69 @@ TEST_F(DiagnosticsHubTest, RuntimeDiagnosticsCaptureCallerSourceLocation) {
     );
 }
 
+TEST_F(DiagnosticsHubTest, WarningRulePublishesWarningWithoutEnteringFault) {
+    auto sink_result = Diagnostics::Hub::emplace_sink<RecordingSink>();
+    ASSERT_TRUE(sink_result.has_value());
+    auto* sink = *sink_result;
+
+    WarningMonitoredProtectionEngine::initialize();
+    warning_monitored_value = 1.2f;
+    WarningMonitoredProtectionEngine::evaluate();
+    Diagnostics::Hub::flush();
+
+    EXPECT_FALSE(FaultController::is_faulted());
+    ASSERT_FALSE(sink->records.empty());
+    EXPECT_EQ(sink->records.front().severity, Diagnostics::Severity::WARNING);
+    EXPECT_EQ(sink->records.front().payload.protection.state, Protections::RuleState::WARNING);
+    EXPECT_EQ(sink->records.front().payload.protection.rule_kind, Protections::RuleKind::BELOW);
+    EXPECT_TRUE(sink->records.front().payload.protection.uses_warning_threshold);
+}
+
+TEST_F(DiagnosticsHubTest, TimedRuleOverloadsTriggerWarningAndFaultAfterWindow) {
+    auto sink_result = Diagnostics::Hub::emplace_sink<RecordingSink>();
+    ASSERT_TRUE(sink_result.has_value());
+    auto* sink = *sink_result;
+
+    TimedBelowProtectionEngine::initialize();
+    timed_below_value = 1.2f;
+    Scheduler::global_tick_us_ = 0;
+    TimedBelowProtectionEngine::evaluate();
+    Diagnostics::Hub::flush();
+    EXPECT_TRUE(sink->records.empty());
+    EXPECT_FALSE(FaultController::is_faulted());
+
+    Scheduler::global_tick_us_ = 1'000;
+    TimedBelowProtectionEngine::evaluate();
+    Diagnostics::Hub::flush();
+
+    EXPECT_FALSE(FaultController::is_faulted());
+    ASSERT_EQ(sink->records.size(), 1u);
+    EXPECT_EQ(sink->records.front().severity, Diagnostics::Severity::WARNING);
+
+    timed_below_value = 0.5f;
+    TimedBelowProtectionEngine::evaluate();
+    Scheduler::global_tick_us_ = 2'000;
+    TimedBelowProtectionEngine::evaluate();
+    Diagnostics::Hub::flush();
+
+    EXPECT_TRUE(FaultController::is_faulted());
+}
+
 TEST_F(DiagnosticsHubTest, RejectsInvalidRuleConfigurationsWithoutGlobalSideEffects) {
-    auto invalid_rule = Protections::Rules::below(1.0f, 0.5f);
-    EXPECT_FALSE(invalid_rule.has_value());
-    EXPECT_EQ(invalid_rule.error(), Protections::RuleConfigError::INVALID_WARNING_THRESHOLD);
+    auto invalid_range_rule = Protections::Rules::range(2.0f, 1.0f);
+    EXPECT_FALSE(invalid_range_rule.has_value());
+    EXPECT_EQ(invalid_range_rule.error(), Protections::RuleConfigError::INVALID_RANGE_THRESHOLDS);
+
+    auto invalid_timed_range_rule = Protections::Rules::range_warning(5.0f, 1.0f, 0.5f);
+    EXPECT_FALSE(invalid_timed_range_rule.has_value());
+    EXPECT_EQ(
+        invalid_timed_range_rule.error(),
+        Protections::RuleConfigError::INVALID_RANGE_THRESHOLDS
+    );
+
+    auto invalid_below_time_rule = Protections::Rules::below(1.0f, 0.0f);
+    EXPECT_FALSE(invalid_below_time_rule.has_value());
+    EXPECT_EQ(invalid_below_time_rule.error(), Protections::RuleConfigError::INVALID_WINDOW);
 
     auto invalid_time_rule = Protections::Rules::time_accumulation(10.0f, 0.0f);
     EXPECT_FALSE(invalid_time_rule.has_value());
