@@ -14,13 +14,20 @@ struct DiagnosticsHub {
         Diagnostics::Hub::sink_count = 0;
         Diagnostics::Hub::history_count = 0;
         Diagnostics::Hub::history_next_index = 0;
-        Diagnostics::Hub::pending_count = 0;
+        Diagnostics::Hub::urgent_pending_count = 0;
+        Diagnostics::Hub::normal_pending_count = 0;
         Diagnostics::Runtime::defaults_installed = false;
     }
 
     static size_t history_size() { return Diagnostics::Hub::history_count; }
 
-    static size_t pending_size() { return Diagnostics::Hub::pending_count; }
+    static size_t pending_size() {
+        return Diagnostics::Hub::urgent_pending_count + Diagnostics::Hub::normal_pending_count;
+    }
+
+    static size_t urgent_pending_size() { return Diagnostics::Hub::urgent_pending_count; }
+
+    static size_t normal_pending_size() { return Diagnostics::Hub::normal_pending_count; }
 };
 
 struct FaultController {

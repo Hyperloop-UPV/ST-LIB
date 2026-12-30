@@ -211,7 +211,7 @@ TEST_F(DiagnosticsHubTest, PendingQueueIsBoundedWhenASinkNeverDelivers) {
         Diagnostics::Hub::emplace_sink<RecordingSink>(std::numeric_limits<size_t>::max());
     ASSERT_TRUE(stuck_sink_result.has_value());
 
-    for (size_t record_index = 0; record_index < Diagnostics::Config::pending_capacity + 5;
+    for (size_t record_index = 0; record_index < Diagnostics::Config::normal_pending_capacity + 5;
          record_index++) {
         Diagnostics::DiagnosticRecord record{};
         record.severity = Diagnostics::Severity::WARNING;
@@ -226,7 +226,88 @@ TEST_F(DiagnosticsHubTest, PendingQueueIsBoundedWhenASinkNeverDelivers) {
         Diagnostics::Hub::publish(record);
     }
 
-    EXPECT_EQ(TestAccess::DiagnosticsHub::pending_size(), Diagnostics::Config::pending_capacity);
+    EXPECT_EQ(
+        TestAccess::DiagnosticsHub::normal_pending_size(),
+        Diagnostics::Config::normal_pending_capacity
+    );
+    EXPECT_EQ(TestAccess::DiagnosticsHub::urgent_pending_size(), 0u);
+    EXPECT_EQ(
+        TestAccess::DiagnosticsHub::pending_size(),
+        Diagnostics::Config::normal_pending_capacity
+    );
+}
+
+TEST_F(DiagnosticsHubTest, NormalWarningsDoNotOverwritePendingFaults) {
+    auto sink_result = Diagnostics::Hub::emplace_sink<RecordingSink>(0);
+    ASSERT_TRUE(sink_result.has_value());
+    auto* sink = sink_result.value();
+    sink->failures_before_success = std::numeric_limits<size_t>::max();
+
+    Diagnostics::DiagnosticRecord fault{};
+    fault.priority = Diagnostics::DiagnosticPriority::URGENT;
+    fault.severity = Diagnostics::Severity::FAULT;
+    fault.category = Diagnostics::Category::RUNTIME_FAULT;
+    snprintf(fault.origin, sizeof(fault.origin), "test");
+    snprintf(fault.payload.runtime.message, sizeof(fault.payload.runtime.message), "root fault");
+    Diagnostics::Hub::publish(fault);
+
+    for (size_t i = 0; i < Diagnostics::Config::normal_pending_capacity + 10; ++i) {
+        Diagnostics::DiagnosticRecord warn{};
+        warn.severity = Diagnostics::Severity::WARNING;
+        warn.category = Diagnostics::Category::RUNTIME_WARNING;
+        snprintf(warn.origin, sizeof(warn.origin), "test");
+        snprintf(warn.payload.runtime.message, sizeof(warn.payload.runtime.message), "warn %zu", i);
+        Diagnostics::Hub::publish(warn);
+    }
+
+    EXPECT_EQ(TestAccess::DiagnosticsHub::urgent_pending_size(), 1u);
+    EXPECT_EQ(
+        TestAccess::DiagnosticsHub::normal_pending_size(),
+        Diagnostics::Config::normal_pending_capacity
+    );
+
+    sink->failures_before_success = 0;
+    Diagnostics::Hub::flush();
+
+    ASSERT_EQ(sink->records.size(), 1u + Diagnostics::Config::normal_pending_capacity);
+    EXPECT_EQ(sink->records[0].severity, Diagnostics::Severity::FAULT);
+    EXPECT_STREQ(sink->records[0].payload.runtime.message, "root fault");
+    EXPECT_STREQ(sink->records[1].payload.runtime.message, "warn 0");
+    EXPECT_EQ(TestAccess::DiagnosticsHub::pending_size(), 0u);
+}
+
+TEST_F(DiagnosticsHubTest, UrgentQueueDoesNotOverwriteFirstFaults) {
+    auto sink_result = Diagnostics::Hub::emplace_sink<RecordingSink>(0);
+    ASSERT_TRUE(sink_result.has_value());
+    auto* sink = sink_result.value();
+    sink->failures_before_success = std::numeric_limits<size_t>::max();
+
+    for (size_t i = 0; i < Diagnostics::Config::urgent_pending_capacity + 5; ++i) {
+        Diagnostics::DiagnosticRecord fault{};
+        fault.priority = Diagnostics::DiagnosticPriority::URGENT;
+        fault.severity = Diagnostics::Severity::FAULT;
+        fault.category = Diagnostics::Category::RUNTIME_FAULT;
+        snprintf(fault.origin, sizeof(fault.origin), "test");
+        snprintf(
+            fault.payload.runtime.message,
+            sizeof(fault.payload.runtime.message),
+            "fault %zu",
+            i
+        );
+        Diagnostics::Hub::publish(fault);
+    }
+
+    EXPECT_EQ(
+        TestAccess::DiagnosticsHub::urgent_pending_size(),
+        Diagnostics::Config::urgent_pending_capacity
+    );
+
+    sink->failures_before_success = 0;
+    Diagnostics::Hub::flush();
+
+    ASSERT_EQ(sink->records.size(), Diagnostics::Config::urgent_pending_capacity);
+    EXPECT_STREQ(sink->records[0].payload.runtime.message, "fault 0");
+    EXPECT_EQ(TestAccess::DiagnosticsHub::urgent_pending_size(), 0u);
 }
 
 TEST_F(DiagnosticsHubTest, ReinstallingRuntimeClearsLatchedFaultState) {

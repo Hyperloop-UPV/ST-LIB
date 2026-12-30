@@ -11,8 +11,10 @@ size_t Hub::sink_count = 0;
 array<DiagnosticRecord, Config::history_capacity> Hub::history = {};
 size_t Hub::history_count = 0;
 size_t Hub::history_next_index = 0;
-array<Hub::PendingRecord, Config::pending_capacity> Hub::pending_records = {};
-size_t Hub::pending_count = 0;
+array<Hub::PendingRecord, Config::urgent_pending_capacity> Hub::urgent_pending_records = {};
+size_t Hub::urgent_pending_count = 0;
+array<Hub::PendingRecord, Config::normal_pending_capacity> Hub::normal_pending_records = {};
+size_t Hub::normal_pending_count = 0;
 #ifdef STLIB_ETH
 uint64_t Hub::last_urgent_flush_us = 0;
 uint64_t Hub::last_normal_flush_us = 0;
@@ -71,22 +73,28 @@ void Hub::push_history(const DiagnosticRecord& record) {
 }
 
 void Hub::push_pending(const DiagnosticRecord& record) {
-    if (pending_count == Config::pending_capacity) {
-        if (record.priority == DiagnosticPriority::URGENT) {
-            const size_t normal_index = find_oldest_normal_pending();
-            remove_pending(normal_index == pending_count ? 0 : normal_index);
-        } else {
-            remove_pending(0);
+    if (record.priority == DiagnosticPriority::URGENT || record.severity == Severity::FAULT) {
+        if (urgent_pending_count == Config::urgent_pending_capacity) {
+            return;
         }
+        urgent_pending_records[urgent_pending_count].record = record;
+        urgent_pending_records[urgent_pending_count].delivered_mask = 0;
+        urgent_pending_count++;
+        return;
+    } else {
+        if (normal_pending_count == Config::normal_pending_capacity) {
+            return;
+        }
+        normal_pending_records[normal_pending_count].delivered_mask = 0;
+        normal_pending_records[normal_pending_count].record = record;
+        normal_pending_count++;
+        return;
     }
-
-    pending_records[pending_count].record = record;
-    pending_records[pending_count].delivered_mask = 0;
-    pending_count++;
 }
 
 void Hub::replay_history_to_pending() {
-    if (sink_count == 0 || history_count == 0 || pending_count != 0) {
+    if (sink_count == 0 || history_count == 0 || urgent_pending_count != 0 ||
+        normal_pending_count != 0) {
         return;
     }
 
@@ -98,24 +106,15 @@ void Hub::replay_history_to_pending() {
     }
 }
 
-void Hub::remove_pending(size_t index) {
-    if (index >= pending_count) {
+void Hub::remove_pending(PendingRecord* records, size_t& count, size_t index) {
+    if (index >= count) {
         return;
     }
 
-    for (size_t next = index + 1; next < pending_count; ++next) {
-        pending_records[next - 1] = pending_records[next];
+    for (size_t next = index + 1; next < count; ++next) {
+        records[next - 1] = records[next];
     }
-    pending_count--;
-}
-
-size_t Hub::find_oldest_normal_pending() {
-    for (size_t index = 0; index < pending_count; ++index) {
-        if (pending_records[index].record.priority == DiagnosticPriority::NORMAL) {
-            return index;
-        }
-    }
-    return pending_count;
+    count--;
 }
 
 void Hub::publish(DiagnosticRecord record) {
@@ -303,18 +302,19 @@ void Hub::publish_protection_event(
 }
 
 void Hub::flush_pending(bool urgent_only) {
+    size_t& count = urgent_only ? urgent_pending_count : normal_pending_count;
+    PendingRecord* records{normal_pending_records.data()};
+    if (urgent_only) {
+        records = urgent_pending_records.data();
+    }
     const uint8_t target_mask = sink_count == 0 ? 0 : static_cast<uint8_t>((1u << sink_count) - 1u);
 #ifdef STLIB_ETH
     const uint64_t now = Scheduler::get_global_tick();
     uint64_t& last_flush = urgent_only ? last_urgent_flush_us : last_normal_flush_us;
 #endif
 
-    for (size_t record_index = 0; record_index < pending_count;) {
-        PendingRecord& pending_record = pending_records[record_index];
-        if (urgent_only && pending_record.record.priority != DiagnosticPriority::URGENT) {
-            record_index++;
-            continue;
-        }
+    for (size_t record_index = 0; record_index < count;) {
+        PendingRecord& pending_record = records[record_index];
 
 #ifdef STLIB_ETH
         if (last_flush != 0 && now - last_flush < 100'000) {
@@ -337,7 +337,7 @@ void Hub::flush_pending(bool urgent_only) {
         }
 
         if (pending_record.delivered_mask == target_mask) {
-            remove_pending(record_index);
+            remove_pending(records, count, record_index);
         } else {
             record_index++;
         }
