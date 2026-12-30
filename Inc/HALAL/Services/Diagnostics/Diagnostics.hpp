@@ -13,7 +13,8 @@ namespace Config {
 inline constexpr size_t max_sinks = 4;
 inline constexpr size_t max_sink_storage = 1024;
 inline constexpr size_t history_capacity = 16;
-inline constexpr size_t pending_capacity = 16;
+inline constexpr size_t normal_pending_capacity = 8;
+inline constexpr size_t urgent_pending_capacity = 8;
 inline constexpr size_t origin_capacity = Protections::Config::max_name_length;
 inline constexpr size_t runtime_message_capacity = 160;
 inline constexpr size_t function_capacity = 64;
@@ -233,8 +234,7 @@ private:
     static void push_history(const DiagnosticRecord& record);
     static void push_pending(const DiagnosticRecord& record);
     static void replay_history_to_pending();
-    static void remove_pending(size_t index);
-    static size_t find_oldest_normal_pending();
+    static void remove_pending(PendingRecord* records, size_t& count, size_t index);
     static void flush_pending(bool urgent_only);
 
     static array<SinkStorage, Config::max_sinks> sink_storage;
@@ -243,8 +243,10 @@ private:
     static array<DiagnosticRecord, Config::history_capacity> history;
     static size_t history_count;
     static size_t history_next_index;
-    static array<PendingRecord, Config::pending_capacity> pending_records;
-    static size_t pending_count;
+    static array<PendingRecord, Config::normal_pending_capacity> normal_pending_records;
+    static array<PendingRecord, Config::urgent_pending_capacity> urgent_pending_records;
+    static size_t urgent_pending_count;
+    static size_t normal_pending_count;
 #ifdef STLIB_ETH
     static uint64_t last_urgent_flush_us;
     static uint64_t last_normal_flush_us;
