@@ -564,7 +564,7 @@ public:
             return false;
         }
 
-        uint32_t arr = (uint32_t)(arr_p1 - 1);
+        uint32_t arr = arr_p1_lower - 1;
 
         // Initial PSC: make the timer start at min_hz
         uint64_t denom0 = (uint64_t)min_hz * (uint64_t)arr_p1_upper;
