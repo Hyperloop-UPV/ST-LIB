@@ -33,6 +33,8 @@ template <const TimerDomain::Timer& dev> struct TimerWrapper {
     static constexpr int MAX_pwm_channel_duties = 4;
     float pwm_channel_duties[MAX_pwm_channel_duties] = {0.0f, 0.0f, 0.0f, 0.0f};
     uint32_t pwm_frequency = 0;
+    uint32_t freq_min = 0;
+    uint32_t freq_max = 0;
 
     enum CountingMode : uint8_t {
         UP = 0,
@@ -134,6 +136,30 @@ template <const TimerDomain::Timer& dev> struct TimerWrapper {
         }
     }
 
+private:
+    /* This uses ARR set in set_expected_pwm_frequency_range() and only changes PSC
+     * If set_expected_pwm_frequency_range() is not called, this always calls the SPEED version of
+     * set_pwm_frequency If the frequency is not in range it will also call the SPEED version of
+     * set_pwm_frequency
+     */
+    inline bool set_pwm_frequency_ultrafast(uint32_t frequency) {
+        // if not in range fall back to slower version
+        if ((frequency > this->freq_max) || (frequency < this->freq_min)) [[unlikely]] {
+            return false;
+        }
+
+        // we always do rounding here instead of truncation
+        // due to accuracy concerns when frequency is close to freq_min
+        // I have never in my entire life found worse formatting than this...
+        instance->tim->PSC =
+            (((this->get_clock_frequency() / (instance->tim->ARR + 1)) + frequency / 2) / frequency
+            ) -
+            1;
+
+        return true;
+    }
+
+public:
     inline uint32_t get_clock_frequency() {
         uint32_t result;
         if constexpr (this->is_on_APB1) {
@@ -498,6 +524,69 @@ template <const TimerDomain::Timer& dev> struct TimerWrapper {
         }
     }
 
+    bool set_expected_pwm_frequency_range(uint32_t min_hz, uint32_t max_hz) {
+        static constexpr uint32_t arr_max = this->is_32bit_instance ? 0xFFFF'FFFFUL : 0xFFFFUL;
+        static constexpr uint32_t psc_max = 0xFFFFUL;
+        uint32_t clk = get_clock_frequency();
+
+        if (min_hz == 0 || max_hz == 0 || min_hz > max_hz) {
+            return false;
+        }
+
+        /*
+         *   f = clk / ((PSC + 1) * (ARR + 1))
+         *
+         * With ARR fixed and PSC+1 varying in [1, psc_max+1], the range
+         * [min_hz, max_hz] is covered If some ARR+1 satisfies BOTH:
+         *
+         *   max_hz at PSC = 0       :  ARR+1 <= clk / max_hz
+         *   min_hz at PSC = psc_max :  ARR+1 >= clk / (min_hz * (psc_max + 1))
+         *
+         * We pick the largest feasible ARR+1 (best duty cycle resolution).
+         */
+        uint32_t arr_p1_upper = clk / max_hz;
+        if (arr_p1_upper > (uint32_t)arr_max + 1) {
+            arr_p1_upper = (uint32_t)arr_max + 1;
+        }
+        if (arr_p1_upper < 2) {
+            // max_hz too high even for ARR = 1, PSC = 0
+            return false;
+        }
+
+        uint64_t denom_min = (uint64_t)min_hz * ((uint64_t)psc_max + 1ULL);
+        uint32_t arr_p1_lower = (uint32_t)((uint64_t)(clk + denom_min - 1) / denom_min);
+        if (arr_p1_lower < 2) {
+            /* ARR >= 1 */
+            arr_p1_lower = 2;
+        }
+
+        if (arr_p1_upper < arr_p1_lower) {
+            // range cannot be covered with a fixed ARR
+            return false;
+        }
+
+        uint32_t arr = arr_p1_lower - 1;
+
+        // Initial PSC: make the timer start at min_hz
+        uint64_t denom0 = (uint64_t)min_hz * (uint64_t)arr_p1_upper;
+        // round
+        uint32_t psc0_p1 = (uint32_t)((clk + denom0 / 2) / denom0);
+        if (psc0_p1 < 1) {
+            psc0_p1 = 1;
+        }
+        if (psc0_p1 > (psc_max + 1)) {
+            psc0_p1 = psc_max + 1;
+        }
+
+        instance->tim->PSC = psc0_p1 - 1;
+        instance->tim->ARR = arr;
+
+        this->freq_min = min_hz;
+        this->freq_max = max_hz;
+
+        return true;
+    }
+
     template <ST_LIB::PWM_Frequency_Mode mode = DEFAULT_PWM_FREQUENCY_MODE>
     void set_pwm_frequency(uint32_t frequency) {
         /* If it's center aligned duplicate the frequency */
@@ -506,7 +595,14 @@ template <const TimerDomain::Timer& dev> struct TimerWrapper {
         }
         pwm_frequency = frequency;
 
-        if constexpr (mode == ST_LIB::PWM_Frequency_Mode::SPEED) {
+        if constexpr (mode == ST_LIB::PWM_Frequency_Mode::ULTRA_SPEED) {
+            // if it was not in range [freq_min, freq_max], it will fall back to SPEED
+            if (set_pwm_frequency_ultrafast(frequency)) [[likely]] {
+                return;
+            }
+        }
+
+        if constexpr (mode == ST_LIB::PWM_Frequency_Mode::SPEED || mode == ST_LIB::PWM_Frequency_Mode::ULTRA_SPEED) {
             instance->tim->ARR =
                 (this->get_clock_frequency() / (instance->tim->PSC + 1)) / frequency;
         } else if constexpr (mode == ST_LIB::PWM_Frequency_Mode::PRECISION) {

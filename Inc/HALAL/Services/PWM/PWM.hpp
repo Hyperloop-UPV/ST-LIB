@@ -139,6 +139,11 @@ public:
         *(this->duty_cycle) = duty_cycle;
     }
 
+    // This is used for PWM_Frequency_Mode::ULTRA_SPEED
+    inline bool set_expected_timer_frequency_range(uint32_t min_hz, uint32_t max_hz) {
+        return timer->set_expected_pwm_frequency_range(min_hz, max_hz);
+    }
+
     template <ST_LIB::PWM_Frequency_Mode mode = DEFAULT_PWM_FREQUENCY_MODE>
     inline void set_timer_frequency(uint32_t frequency) {
         timer->template set_pwm_frequency<mode>(frequency);
