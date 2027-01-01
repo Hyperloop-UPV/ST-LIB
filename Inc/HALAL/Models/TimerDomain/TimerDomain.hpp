@@ -216,6 +216,7 @@ struct TimerPin {
 enum class PWM_Frequency_Mode {
     PRECISION,
     SPEED,
+    ULTRA_SPEED,
 };
 
 struct InputCaptureInfo {
