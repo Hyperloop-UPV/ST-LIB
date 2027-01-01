@@ -150,8 +150,11 @@ private:
 
         // we always do rounding here instead of truncation
         // due to accuracy concerns when frequency is close to freq_min
+        // I have never in my entire life found worse formatting than this...
         instance->tim->PSC =
-            (((this->get_clock_frequency() / (instance->tim->ARR + 1)) + frequency / 2) / frequency) - 1;
+            (((this->get_clock_frequency() / (instance->tim->ARR + 1)) + frequency / 2) / frequency
+            ) -
+            1;
 
         return true;
     }
