@@ -137,7 +137,25 @@ template <const TimerDomain::Timer& dev> struct TimerWrapper {
     }
 
 private:
-    inline bool set_pwm_frequency_ultrafast(uint32_t frequency);
+    /* This uses ARR set in set_expected_pwm_frequency_range() and only changes PSC
+     * If set_expected_pwm_frequency_range() is not called, this always calls the SPEED version of set_pwm_frequency
+     * If the frequency is not in range it will also call the SPEED version of set_pwm_frequency
+     */
+    inline bool set_pwm_frequency_ultrafast(uint32_t frequency)
+    {
+        // if not in range fall back to slower version
+        if ((frequency > this->freq_max) || (frequency < this->freq_min)) [[unlikely]] {
+            return false;
+        }
+
+        // we always do rounding here instead of truncation
+        // due to accuracy concerns when frequency is close to freq_min
+        instance->tim->PSC =
+            (((this->get_clock_frequency() / (instance->tim->ARR + 1)) + frequency / 2) / frequency) - 1;
+
+        return true;
+    }
+
 public:
 
     inline uint32_t get_clock_frequency() {
@@ -956,26 +974,6 @@ public:
     // leftover from old TimerPeripheral, maybe this was useful?
     inline uint16_t get_prescaler() { return instance->tim->PSC; }
     inline uint32_t get_period() { return instance->tim->ARR; }
-
-private:
-    /* This uses ARR set in set_expected_pwm_frequency_range() and only changes PSC
-     * If set_expected_pwm_frequency_range() is not called, this always calls the SPEED version of set_pwm_frequency
-     * If the frequency is not in range it will also call the SPEED version of set_pwm_frequency
-     */
-    inline bool set_pwm_frequency_ultrafast(uint32_t frequency)
-    {
-        // if not in range fall back to slower version
-        if ((frequency > this->freq_max) || (frequency < this->freq_min)) [[unlikely]] {
-            return false;
-        }
-
-        // we always do rounding here instead of truncation
-        // due to accuracy concerns when frequency is close to freq_min
-        instance->tim->PSC =
-            (((this->get_clock_frequency() / (instance->tim->ARR + 1)) + frequency / 2) / frequency) - 1;
-
-        return true;
-    }
 };
 } // namespace ST_LIB
 
