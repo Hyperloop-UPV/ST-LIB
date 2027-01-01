@@ -524,7 +524,7 @@ public:
 
     bool set_expected_pwm_frequency_range(uint32_t min_hz, uint32_t max_hz)
     {
-        static constexpr uint32_t arr_max = this->is_32bit_instance ? 0xFFFF_FFFFUL : 0xFFFFUL;
+        static constexpr uint32_t arr_max = this->is_32bit_instance ? 0xFFFF'FFFFUL : 0xFFFFUL;
         static constexpr uint32_t psc_max = 0xFFFFUL;
         uint32_t clk = get_clock_frequency();
 
