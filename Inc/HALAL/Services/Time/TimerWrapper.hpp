@@ -138,11 +138,11 @@ template <const TimerDomain::Timer& dev> struct TimerWrapper {
 
 private:
     /* This uses ARR set in set_expected_pwm_frequency_range() and only changes PSC
-     * If set_expected_pwm_frequency_range() is not called, this always calls the SPEED version of set_pwm_frequency
-     * If the frequency is not in range it will also call the SPEED version of set_pwm_frequency
+     * If set_expected_pwm_frequency_range() is not called, this always calls the SPEED version of
+     * set_pwm_frequency If the frequency is not in range it will also call the SPEED version of
+     * set_pwm_frequency
      */
-    inline bool set_pwm_frequency_ultrafast(uint32_t frequency)
-    {
+    inline bool set_pwm_frequency_ultrafast(uint32_t frequency) {
         // if not in range fall back to slower version
         if ((frequency > this->freq_max) || (frequency < this->freq_min)) [[unlikely]] {
             return false;
@@ -157,7 +157,6 @@ private:
     }
 
 public:
-
     inline uint32_t get_clock_frequency() {
         uint32_t result;
         if constexpr (this->is_on_APB1) {
@@ -522,8 +521,7 @@ public:
         }
     }
 
-    bool set_expected_pwm_frequency_range(uint32_t min_hz, uint32_t max_hz)
-    {
+    bool set_expected_pwm_frequency_range(uint32_t min_hz, uint32_t max_hz) {
         static constexpr uint32_t arr_max = this->is_32bit_instance ? 0xFFFF'FFFFUL : 0xFFFFUL;
         static constexpr uint32_t psc_max = 0xFFFFUL;
         uint32_t clk = get_clock_frequency();
@@ -533,16 +531,16 @@ public:
         }
 
         /*
-        *   f = clk / ((PSC + 1) * (ARR + 1))
-        *
-        * With ARR fixed and PSC+1 varying in [1, psc_max+1], the range
-        * [min_hz, max_hz] is covered If some ARR+1 satisfies BOTH:
-        *
-        *   max_hz at PSC = 0       :  ARR+1 <= clk / max_hz
-        *   min_hz at PSC = psc_max :  ARR+1 >= clk / (min_hz * (psc_max + 1))
-        *
-        * We pick the largest feasible ARR+1 (best duty cycle resolution).
-        */
+         *   f = clk / ((PSC + 1) * (ARR + 1))
+         *
+         * With ARR fixed and PSC+1 varying in [1, psc_max+1], the range
+         * [min_hz, max_hz] is covered If some ARR+1 satisfies BOTH:
+         *
+         *   max_hz at PSC = 0       :  ARR+1 <= clk / max_hz
+         *   min_hz at PSC = psc_max :  ARR+1 >= clk / (min_hz * (psc_max + 1))
+         *
+         * We pick the largest feasible ARR+1 (best duty cycle resolution).
+         */
         uint32_t arr_p1_upper = clk / max_hz;
         if (arr_p1_upper > (uint32_t)arr_max + 1) {
             arr_p1_upper = (uint32_t)arr_max + 1;
