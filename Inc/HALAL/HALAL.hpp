@@ -47,7 +47,6 @@
 #include "HALAL/Models/BoardID/BoardID.hpp"
 #include "HALAL/Models/Concepts/Concepts.hpp"
 #include "HALAL/Models/MDMA/MDMA.hpp"
-#include "HALAL/Models/Packets/MdmaPacket.hpp"
 
 #include "HALAL/Benchmarking_toolkit/DataWatchpointTrace/DataWatchpointTrace.hpp"
 
